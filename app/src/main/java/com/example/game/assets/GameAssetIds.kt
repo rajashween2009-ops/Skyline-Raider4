@@ -1,0 +1,262 @@
+package com.example.game.assets
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.RawRes
+import androidx.compose.ui.graphics.Color
+import com.example.R
+
+enum class WorldId(
+    val index: Int,
+    val displayName: String,
+    val shortName: String,
+    val starsRequired: Int,
+    val firstLevel: Int,
+    val lastLevel: Int,
+) {
+    DESERT_CANYON(0, "DESERT CANYON", "DESERT", 0, 1, 10),
+    NEON_CITY(1, "NEON CITY", "NEON", 12, 11, 20),
+    SNOWY_MOUNTAINS(2, "SNOWY MOUNTAINS", "ALPINE", 28, 21, 30),
+}
+
+/**
+ * Central registry of replaceable art and audio resource IDs.
+ * Replace any file in res/drawable or res/raw using the exact same filename.
+ */
+object GameAssetIds {
+    @DrawableRes val desertCanyonHorizon: Int = R.drawable.img_bg_desert_canyon_horizon
+    @DrawableRes val neonCityHorizon: Int = R.drawable.img_bg_neon_city_horizon
+    @DrawableRes val snowyMountainsHorizon: Int = R.drawable.img_bg_snowy_mountains_horizon
+
+    @RawRes val sfxLaserShot: Int = R.raw.sfx_laser_shot
+    @RawRes val sfxEnemyHit: Int = R.raw.sfx_enemy_hit
+    @RawRes val sfxEnemyExplode: Int = R.raw.sfx_enemy_explode
+    @RawRes val sfxPlayerHit: Int = R.raw.sfx_player_hit
+    @RawRes val sfxLevelClear: Int = R.raw.sfx_level_clear
+    @RawRes val sfxBoost: Int = R.raw.sfx_boost
+    @RawRes val sfxEnemyCharge: Int = R.raw.sfx_enemy_charge
+    @RawRes val bgmSkylinePulse: Int = R.raw.bgm_skyline_pulse
+
+    @DrawableRes
+    fun horizonFor(world: WorldId): Int = when (world) {
+        WorldId.DESERT_CANYON -> desertCanyonHorizon
+        WorldId.NEON_CITY -> neonCityHorizon
+        WorldId.SNOWY_MOUNTAINS -> snowyMountainsHorizon
+    }
+}
+
+/**
+ * Color palette bundle for rendering each world's sky, fog, terrain, props, obstacles, and boss.
+ */
+data class WorldPalette(
+    val skyTop: Color,
+    val skyMid: Color,
+    val skyHorizon: Color,
+    val fogColor: Color,
+    val sunGlowCore: Color,
+    val sunGlowOuter: Color,
+    val mesaMid: Color,
+    val groundFar: Color,
+    val groundNear: Color,
+    val groundBandAlt: Color,
+    val trackLane: Color,
+    val propSunlit: Color,
+    val propMid: Color,
+    val propShadow: Color,
+    val propRim: Color,
+    val obstacleBody: Color,
+    val obstacleAccent: Color,
+    val obstacleWarning: Color,
+    val bossHull: Color,
+    val bossArmor: Color,
+    val bossTrim: Color,
+    val bossCore: Color,
+    val accentColor: Color,
+    val ambientParticleColor: Color,
+)
+
+object DesertCanyonPalette {
+    val starGold = Color(0xFFFFC845)
+    val starEmpty = Color(0xFF5E4333)
+    val boostGlow = Color(0xFF4CE8FF)
+    val lockReticle = Color(0xFFFF8F3F)
+    val reticleIdle = Color(0xFF39D9E8)
+    val enemyHull = Color(0xFF282B34)
+    val enemyWing = Color(0xFF424754)
+    val enemyTrim = Color(0xFFFF5E4A)
+    val enemyCore = Color(0xFFFFB28A)
+    val enemyLaserCore = Color(0xFFFFF3E0)
+    val enemyLaserGlow = Color(0xFFFF463D)
+    val interceptorHull = Color(0xFF2D161A)
+    val interceptorWing = Color(0xFF6E262E)
+    val interceptorTrim = Color(0xFFFFB340)
+    val turretBase = Color(0xFF3E312B)
+    val turretArmor = Color(0xFF5C4B42)
+
+    val DESERT = WorldPalette(
+        skyTop = Color(0xFF1F2238),
+        skyMid = Color(0xFF8B5842),
+        skyHorizon = Color(0xFFF3B372),
+        fogColor = Color(0xFFEAAB6D),
+        sunGlowCore = Color(0xFFFFF1CE),
+        sunGlowOuter = Color(0x00FFAA55),
+        mesaMid = Color(0xFF7D402C),
+        groundFar = Color(0xFFC27A49),
+        groundNear = Color(0xFF5A2A1A),
+        groundBandAlt = Color(0xFF6B3420),
+        trackLane = Color(0x33FFD29D),
+        propSunlit = Color(0xFFD17A47),
+        propMid = Color(0xFF8A3F25),
+        propShadow = Color(0xFF421C12),
+        propRim = Color(0xFFF6C282),
+        obstacleBody = Color(0xFF2B2320),
+        obstacleAccent = Color(0xFFFFA726),
+        obstacleWarning = Color(0xFFFF4D4A),
+        bossHull = Color(0xFF1F212B),
+        bossArmor = Color(0xFF453B42),
+        bossTrim = Color(0xFFFF5244),
+        bossCore = Color(0xFFFFD166),
+        accentColor = Color(0xFFFF8F3F),
+        ambientParticleColor = Color(0xFFFFF1CE),
+    )
+
+    val NEON_CITY = WorldPalette(
+        skyTop = Color(0xFF0A081C),
+        skyMid = Color(0xFF1C1438),
+        skyHorizon = Color(0xFF4A1E62),
+        fogColor = Color(0xFF2B1C54),
+        sunGlowCore = Color(0xFF5CF2FF),
+        sunGlowOuter = Color(0x00FF2E9F),
+        mesaMid = Color(0xFF191636),
+        groundFar = Color(0xFF231942),
+        groundNear = Color(0xFF090A14),
+        groundBandAlt = Color(0xFF13152A),
+        trackLane = Color(0x5539D9E8),
+        propSunlit = Color(0xFF27345E),
+        propMid = Color(0xFF1A1F3C),
+        propShadow = Color(0xFF0D1024),
+        propRim = Color(0xFF39F2FF),
+        obstacleBody = Color(0xFF161329),
+        obstacleAccent = Color(0xFFFF38B8),
+        obstacleWarning = Color(0xFF39F2FF),
+        bossHull = Color(0xFF151226),
+        bossArmor = Color(0xFF2E224A),
+        bossTrim = Color(0xFFFF38B8),
+        bossCore = Color(0xFF39F2FF),
+        accentColor = Color(0xFF39F2FF),
+        ambientParticleColor = Color(0xFF8BEFFF),
+    )
+
+    val SNOWY_MOUNTAINS = WorldPalette(
+        skyTop = Color(0xFF10213A),
+        skyMid = Color(0xFF4A6D8C),
+        skyHorizon = Color(0xFFE7C7C0),
+        fogColor = Color(0xFFBBD2E4),
+        sunGlowCore = Color(0xFFFFFFFF),
+        sunGlowOuter = Color(0x00A6D8F5),
+        mesaMid = Color(0xFF6A8EA9),
+        groundFar = Color(0xFFD7E8F5),
+        groundNear = Color(0xFF6F8FA9),
+        groundBandAlt = Color(0xFF8EB0CC),
+        trackLane = Color(0x44FFFFFF),
+        propSunlit = Color(0xFFE8F4FC),
+        propMid = Color(0xFF8FB1CA),
+        propShadow = Color(0xFF3E5A72),
+        propRim = Color(0xFFFFFFFF),
+        obstacleBody = Color(0xFF2C4D66),
+        obstacleAccent = Color(0xFF7BE8FF),
+        obstacleWarning = Color(0xFFFF6B6B),
+        bossHull = Color(0xFF1B2B3A),
+        bossArmor = Color(0xFF4C728C),
+        bossTrim = Color(0xFF7CE8FF),
+        bossCore = Color(0xFFFFFFFF),
+        accentColor = Color(0xFF7BE8FF),
+        ambientParticleColor = Color(0xFFFFFFFF),
+    )
+
+    fun paletteFor(world: WorldId): WorldPalette = when (world) {
+        WorldId.DESERT_CANYON -> DESERT
+        WorldId.NEON_CITY -> NEON_CITY
+        WorldId.SNOWY_MOUNTAINS -> SNOWY_MOUNTAINS
+    }
+}
+
+/**
+ * 6 unlockable drone skins purchasable with coins in the Garage.
+ */
+data class DroneSkin(
+    val id: String,
+    val name: String,
+    val costCoins: Int,
+    val podColor: Color,
+    val laserColor: Color,
+    val reticleColor: Color,
+    val boostColor: Color,
+    val tagline: String,
+)
+
+object DroneSkinCatalog {
+    val ALL_SKINS: List<DroneSkin> = listOf(
+        DroneSkin(
+            id = "vanguard",
+            name = "Vanguard",
+            costCoins = 0,
+            podColor = Color(0xFF262A30),
+            laserColor = Color(0xFF39D9E8),
+            reticleColor = Color(0xFF39D9E8),
+            boostColor = Color(0xFF4CE8FF),
+            tagline = "Standard desert interceptor",
+        ),
+        DroneSkin(
+            id = "solar_viper",
+            name = "Solar Viper",
+            costCoins = 250,
+            podColor = Color(0xFF3C2512),
+            laserColor = Color(0xFFFFB74D),
+            reticleColor = Color(0xFFFFC845),
+            boostColor = Color(0xFFFF8F3F),
+            tagline = "Sun-forged amber cannons",
+        ),
+        DroneSkin(
+            id = "neon_phantom",
+            name = "Neon Phantom",
+            costCoins = 450,
+            podColor = Color(0xFF261438),
+            laserColor = Color(0xFFFF40C8),
+            reticleColor = Color(0xFFFF5CE1),
+            boostColor = Color(0xFFB366FF),
+            tagline = "Night-ops magenta emitters",
+        ),
+        DroneSkin(
+            id = "frost_edge",
+            name = "Frost Edge",
+            costCoins = 600,
+            podColor = Color(0xFF2B4358),
+            laserColor = Color(0xFFA8F1FF),
+            reticleColor = Color(0xFFE0FAFF),
+            boostColor = Color(0xFF7BE8FF),
+            tagline = "Alpine glacier rail pods",
+        ),
+        DroneSkin(
+            id = "venom_pulse",
+            name = "Venom Pulse",
+            costCoins = 800,
+            podColor = Color(0xFF15291E),
+            laserColor = Color(0xFF4BE38D),
+            reticleColor = Color(0xFF69F0A6),
+            boostColor = Color(0xFF38D47C),
+            tagline = "High-output plasma emerald",
+        ),
+        DroneSkin(
+            id = "crimson_apex",
+            name = "Crimson Apex",
+            costCoins = 1100,
+            podColor = Color(0xFF3D1418),
+            laserColor = Color(0xFFFF5C59),
+            reticleColor = Color(0xFFFF7A6B),
+            boostColor = Color(0xFFFFB74D),
+            tagline = "Ace squadron prototype",
+        ),
+    )
+
+    fun getById(id: String): DroneSkin = ALL_SKINS.firstOrNull { it.id == id } ?: ALL_SKINS.first()
+}

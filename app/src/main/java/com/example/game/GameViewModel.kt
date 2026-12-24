@@ -1,0 +1,383 @@
+package com.example.game
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import com.example.game.assets.DroneSkin
+import com.example.game.assets.DroneSkinCatalog
+import com.example.game.assets.WorldId
+import com.example.game.audio.GameAudioManager
+import com.example.game.audio.HapticFeedbackController
+import com.example.game.data.GameSettings
+import com.example.game.data.LevelCatalog
+import com.example.game.data.LevelProgressStore
+import com.example.game.data.ProgressSnapshot
+import com.example.game.data.RpgCatalog
+import com.example.game.data.SharedPrefsProgressStorage
+import com.example.game.data.UpgradeType
+import com.example.game.engine.GameEngine
+import com.example.game.model.AudioCue
+import com.example.game.model.GamePhase
+import com.example.game.model.HapticCue
+import com.example.game.model.HudState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class AppScreen {
+    MAIN_MENU,
+    LEVEL_SELECT,
+    GARAGE,
+    SETTINGS,
+    GAMEPLAY,
+}
+
+class GameViewModel(application: Application) : AndroidViewModel(application) {
+
+    val engine: GameEngine = GameEngine()
+    private val audio: GameAudioManager = GameAudioManager(application.applicationContext)
+    private val haptics: HapticFeedbackController = HapticFeedbackController(application.applicationContext)
+    private val progressStore: LevelProgressStore =
+        LevelProgressStore(SharedPrefsProgressStorage(application.applicationContext))
+
+    private val _progress = MutableStateFlow(progressStore.snapshot())
+    val progress: StateFlow<ProgressSnapshot> = _progress.asStateFlow()
+
+    private val _screen = MutableStateFlow(AppScreen.MAIN_MENU)
+    val screen: StateFlow<AppScreen> = _screen.asStateFlow()
+
+    private val _selectedWorld = MutableStateFlow(WorldId.DESERT_CANYON)
+    val selectedWorld: StateFlow<WorldId> = _selectedWorld.asStateFlow()
+
+    private val _hudState = MutableStateFlow(engine.toHudState(isSfxEnabled = _progress.value.settings.sfxEnabled))
+    val hudState: StateFlow<HudState> = _hudState.asStateFlow()
+
+    private var settingsReturnScreen: AppScreen = AppScreen.MAIN_MENU
+    private var lastHudSyncNanos = 0L
+    private var completionRecordedForRun = false
+
+    init {
+        applySettings(_progress.value.settings)
+    }
+
+    val activeSkin: DroneSkin
+        get() = DroneSkinCatalog.getById(_progress.value.selectedSkinId)
+
+    val steeringSensitivity: Float
+        get() = _progress.value.settings.steeringSensitivity
+
+    fun onPlayFromMenu() {
+        refreshProgress()
+        if (!_progress.value.tutorialCompleted) {
+            startTutorial()
+        } else {
+            _screen.value = AppScreen.LEVEL_SELECT
+        }
+    }
+
+    fun startTutorial() {
+        completionRecordedForRun = false
+        val snap = _progress.value
+        engine.startLevelConfig(LevelCatalog.buildTutorialLevel(), snap.upgrades, snap.effectiveStats)
+        _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+        _screen.value = AppScreen.GAMEPLAY
+    }
+
+    fun skipTutorial() {
+        progressStore.markTutorialCompleted()
+        refreshProgress()
+        _screen.value = AppScreen.LEVEL_SELECT
+    }
+
+    fun startDailyChallenge() {
+        completionRecordedForRun = false
+        val dailyCfg = LevelCatalog.buildDailyChallenge(LevelCatalog.todayDateKey())
+        val snap = _progress.value
+        engine.startLevelConfig(dailyCfg, snap.upgrades, snap.effectiveStats)
+        _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+        _screen.value = AppScreen.GAMEPLAY
+    }
+
+    fun openMainMenu() {
+        engine.setPaused(false)
+        refreshProgress()
+        _screen.value = AppScreen.MAIN_MENU
+    }
+
+    fun openLevelSelect(world: WorldId = _selectedWorld.value) {
+        engine.setPaused(false)
+        refreshProgress()
+        _selectedWorld.value = world
+        _screen.value = AppScreen.LEVEL_SELECT
+    }
+
+    fun selectWorldTab(world: WorldId) {
+        _selectedWorld.value = world
+    }
+
+    fun openGarage() {
+        refreshProgress()
+        _screen.value = AppScreen.GARAGE
+    }
+
+    fun openSettings(fromPause: Boolean = false) {
+        settingsReturnScreen = if (fromPause) AppScreen.GAMEPLAY else _screen.value
+        _screen.value = AppScreen.SETTINGS
+    }
+
+    fun closeSettings() {
+        _screen.value = settingsReturnScreen
+    }
+
+    fun updateSettings(newSettings: GameSettings) {
+        progressStore.saveSettings(newSettings)
+        applySettings(newSettings)
+        refreshProgress()
+        _hudState.value = _hudState.value.copy(isSfxEnabled = newSettings.sfxEnabled)
+    }
+
+    fun buyUpgrade(type: UpgradeType) {
+        if (progressStore.buyUpgrade(type)) {
+            audio.playLevelClear()
+            haptics.pulseLight()
+            refreshProgress()
+        }
+    }
+
+    fun buyOrEquipSkin(skinId: String) {
+        if (progressStore.buyOrEquipSkin(skinId)) {
+            audio.playEnemyHit()
+            haptics.pulseLight()
+            refreshProgress()
+        }
+    }
+
+    fun unlockSkill(skillId: String) {
+        if (progressStore.unlockSkill(skillId)) {
+            audio.playLevelClear()
+            haptics.pulseLight()
+            refreshProgress()
+        }
+    }
+
+    fun equipGear(gearId: String) {
+        if (progressStore.equipGear(gearId)) {
+            audio.playEnemyHit()
+            haptics.pulseLight()
+            refreshProgress()
+        }
+    }
+
+    fun playLevel(levelNumber: Int) {
+        if (!progressStore.isLevelUnlocked(levelNumber)) return
+        completionRecordedForRun = false
+        val cfg = LevelCatalog.getLevel(levelNumber)
+        _selectedWorld.value = cfg.world
+        val snap = _progress.value
+        engine.startLevelConfig(cfg, snap.upgrades, snap.effectiveStats)
+        _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+        _screen.value = AppScreen.GAMEPLAY
+    }
+
+    fun playNextLevel() {
+        if (engine.levelConfig.isTutorial) {
+            progressStore.markTutorialCompleted()
+            playLevel(1)
+            return
+        }
+        if (engine.levelConfig.isDailyChallenge) {
+            openLevelSelect()
+            return
+        }
+        val next = engine.levelConfig.number + 1
+        if (next <= LevelCatalog.TOTAL_LEVELS && progressStore.isLevelUnlocked(next)) {
+            playLevel(next)
+        } else {
+            openLevelSelect(engine.levelConfig.world)
+        }
+    }
+
+    fun togglePause() {
+        if (engine.phase != GamePhase.PLAYING) return
+        engine.setPaused(!engine.isPaused)
+        _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+    }
+
+    fun resumeGame() {
+        engine.setPaused(false)
+        _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+    }
+
+    fun onAppPause() {
+        audio.onForegroundChanged(false)
+        if (_screen.value == AppScreen.GAMEPLAY && engine.phase == GamePhase.PLAYING) {
+            engine.setPaused(true)
+            _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+        }
+    }
+
+    fun onAppResume() {
+        audio.onForegroundChanged(true)
+    }
+
+    fun onDragDelta(deltaNx: Float, deltaNy: Float) {
+        engine.applyDragDelta(deltaNx, deltaNy)
+    }
+
+    fun triggerBoost() {
+        if (engine.triggerBoost()) {
+            _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+        }
+    }
+
+    fun stepFrame(dtSeconds: Float, frameNanos: Long) {
+        if (_screen.value != AppScreen.GAMEPLAY) return
+
+        engine.step(dtSeconds)
+        engine.drainAudioCues { cue ->
+            when (cue) {
+                AudioCue.LASER -> audio.playLaser()
+                AudioCue.ENEMY_HIT -> audio.playEnemyHit()
+                AudioCue.ENEMY_EXPLODE -> audio.playExplosion()
+                AudioCue.ENEMY_CHARGE -> audio.playEnemyCharge()
+                AudioCue.PLAYER_HIT -> audio.playPlayerHit()
+                AudioCue.BOOST -> audio.playBoost()
+                AudioCue.LEVEL_CLEAR -> audio.playLevelClear()
+            }
+        }
+        engine.drainHapticCues { cue ->
+            when (cue) {
+                HapticCue.LIGHT -> haptics.pulseLight()
+                HapticCue.EXPLOSION -> haptics.pulseExplosion()
+                HapticCue.HEAVY_HIT -> haptics.pulseHeavyHit()
+                HapticCue.BOOST -> haptics.pulseBoost()
+            }
+        }
+
+        if (engine.phase == GamePhase.VICTORY && !completionRecordedForRun) {
+            completionRecordedForRun = true
+            handleVictoryRewards()
+            return
+        }
+
+        val current = _hudState.value
+        val newPhase = engine.phase
+        val lockedNow = engine.player.lockedEnemyId != null && newPhase == GamePhase.PLAYING
+        val urgentChange = newPhase != current.phase ||
+            engine.isPaused != current.isPaused ||
+            engine.tutorialStep != current.tutorialStep ||
+            engine.player.hp != current.hp ||
+            engine.destroyedCount != current.destroyedCount ||
+            engine.coinsEarnedRun != current.coinsRun ||
+            engine.comboMultiplier != current.comboMultiplier ||
+            engine.player.isBoosting != current.isBoosting ||
+            lockedNow != current.isLocked
+
+        if (urgentChange || frameNanos - lastHudSyncNanos >= HUD_SYNC_INTERVAL_NANOS) {
+            lastHudSyncNanos = frameNanos
+            val updated = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+            val keptStar = if (newPhase == GamePhase.VICTORY && completionRecordedForRun) current.starResult else updated.starResult
+            val merged = updated.copy(starResult = keptStar)
+            if (merged != current) {
+                _hudState.value = merged
+            }
+        }
+    }
+
+    private fun handleVictoryRewards() {
+        val cfg = engine.levelConfig
+        val runCoins = engine.coinsEarnedRun
+        if (cfg.isTutorial) {
+            progressStore.markTutorialCompleted()
+            progressStore.addCoins(50)
+            val xpRes = progressStore.addXp(100)
+            refreshProgress()
+            _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled).copy(
+                starResult = engine.starResult.copy(
+                    coinsEarnedTotal = 50,
+                    xpEarnedTotal = 100,
+                    leveledUp = xpRes.leveledUp,
+                    newPilotLevel = xpRes.info.level,
+                ),
+            )
+            return
+        }
+
+        progressStore.addCoins(runCoins)
+        val dropId = engine.droppedGearIdRun
+            ?: RpgCatalog.pickDropGear(cfg.world, cfg.hasMiniBoss, ((engine.score % 97) / 97f)).id
+        val dropRes = progressStore.grantGear(dropId)
+        val salvageCoins = dropRes?.salvageCoins ?: 0
+
+        val briefingXp = if (cfg.isDailyChallenge) 200 else RpgCatalog.storyBriefingFor(cfg.number).bonusXp
+        val totalXpEarned = ((engine.xpEarnedRun + briefingXp) * engine.appliedStats.xpMultiplier).toInt()
+        val xpRes = progressStore.addXp(totalXpEarned)
+
+        if (cfg.isDailyChallenge) {
+            val dailyBonus = progressStore.claimDailyChallenge(LevelCatalog.todayDateKey())
+            refreshProgress()
+            _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled).copy(
+                starResult = engine.starResult.copy(
+                    coinsEarnedTotal = runCoins + dailyBonus + salvageCoins,
+                    dailyBonusCoins = dailyBonus,
+                    xpEarnedTotal = totalXpEarned,
+                    leveledUp = xpRes.leveledUp,
+                    newPilotLevel = xpRes.info.level,
+                    droppedGearLabel = dropRes?.item?.name ?: "",
+                    droppedGearWasDuplicate = dropRes?.wasDuplicate ?: false,
+                    salvageCoins = salvageCoins,
+                ),
+            )
+            return
+        }
+
+        val reward = progressStore.recordLevelCompletion(
+            levelNumber = cfg.number,
+            starsEarned = engine.starResult.starsEarned,
+            score = engine.score,
+        )
+        refreshProgress()
+        _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled).copy(
+            starResult = engine.starResult.copy(
+                isNewBestScore = reward.isNewBestScore,
+                coinsEarnedTotal = runCoins + reward.totalBonusCoins + salvageCoins,
+                xpEarnedTotal = totalXpEarned,
+                leveledUp = xpRes.leveledUp,
+                newPilotLevel = xpRes.info.level,
+                droppedGearLabel = dropRes?.item?.name ?: "",
+                droppedGearWasDuplicate = dropRes?.wasDuplicate ?: false,
+                salvageCoins = salvageCoins,
+            ),
+        )
+    }
+
+    fun restartLevel() {
+        completionRecordedForRun = false
+        val snap = _progress.value
+        engine.startLevelConfig(engine.levelConfig, snap.upgrades, snap.effectiveStats)
+        _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+    }
+
+    fun toggleSfxQuick() {
+        val s = _progress.value.settings
+        updateSettings(s.copy(sfxEnabled = !s.sfxEnabled))
+    }
+
+    private fun applySettings(settings: GameSettings) {
+        audio.isSfxEnabled = settings.sfxEnabled
+        audio.isMusicEnabled = settings.musicEnabled
+        haptics.isEnabled = settings.vibrationEnabled
+    }
+
+    private fun refreshProgress() {
+        _progress.value = progressStore.snapshot()
+    }
+
+    override fun onCleared() {
+        audio.release()
+        super.onCleared()
+    }
+
+    companion object {
+        private const val HUD_SYNC_INTERVAL_NANOS = 50_000_000L
+    }
+}

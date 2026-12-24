@@ -1,0 +1,323 @@
+package com.example.game.model
+
+import com.example.game.assets.WorldId
+
+enum class GamePhase {
+    PLAYING,
+    VICTORY,
+    GAME_OVER,
+}
+
+enum class TutorialStep {
+    NONE,
+    STEER,
+    SHOOT,
+    BOOST,
+    COMPLETE,
+}
+
+enum class AudioCue {
+    LASER,
+    ENEMY_HIT,
+    ENEMY_EXPLODE,
+    ENEMY_CHARGE,
+    PLAYER_HIT,
+    BOOST,
+    LEVEL_CLEAR,
+}
+
+enum class HapticCue {
+    LIGHT,
+    EXPLOSION,
+    HEAVY_HIT,
+    BOOST,
+}
+
+enum class ParticleKind {
+    SPARK,
+    DEBRIS,
+    SMOKE,
+    SHOCKWAVE,
+    MUZZLE,
+    DUST,
+}
+
+enum class EnemyKind {
+    SCOUT,
+    TURRET,
+    INTERCEPTOR,
+    MINI_BOSS,
+}
+
+enum class MovePattern {
+    WEAVE,
+    SWOOP,
+    FLANK,
+    CIRCLE,
+    OVERTAKE,
+    ANCHORED,
+    BOSS_SWEEP,
+}
+
+enum class EnemyFlightState {
+    APPROACHING,
+    OVERTAKING,
+    ENGAGING,
+    CIRCLING,
+    RETREATING,
+}
+
+/**
+ * Sampled world-space position of the player drone for smooth continuous thruster ribbons.
+ */
+class DroneTrailSample {
+    var active: Boolean = false
+    var x: Float = 0f
+    var y: Float = 0f
+    var z: Float = 8.4f
+    var bankRad: Float = 0f
+    var boostBlend: Float = 0f
+    var age: Float = 0f
+}
+
+data class PlayerState(
+    var aimX: Float = 0f,
+    var aimY: Float = 0f,
+    var targetAimX: Float = 0f,
+    var targetAimY: Float = 0f,
+    var aimVx: Float = 0f,
+    // Third-person player drone world coordinates & momentum physics
+    var droneX: Float = 0f,
+    var droneY: Float = DRONE_BASE_Y,
+    var droneZ: Float = DRONE_BASE_Z,
+    var droneVx: Float = 0f,
+    var droneVy: Float = 0f,
+    var droneBankRad: Float = 0f,
+    var dronePitchRad: Float = 0f,
+    var hoverBobPhase: Float = 0f,
+    // Delayed chase camera position (behind at z=0 and slightly above droneY)
+    var camX: Float = 0f,
+    var camY: Float = DRONE_BASE_Y + CHASE_CAM_HEIGHT_OFFSET,
+    var bankAngleRad: Float = 0f,
+    var hp: Int = MAX_HP_DEFAULT,
+    var maxHp: Int = MAX_HP_DEFAULT,
+    var damageFlash: Float = 0f,
+    var damageGraceTimer: Float = 0f,
+    var fireCooldown: Float = 0f,
+    var muzzleFlashLeft: Float = 0f,
+    var muzzleFlashRight: Float = 0f,
+    var alternateGun: Boolean = false,
+    var lockedEnemyId: Int? = null,
+    var lockPulse: Float = 0f,
+    var boostActiveTimer: Float = 0f,
+    var boostCooldownTimer: Float = 0f,
+    var boostBlend: Float = 0f,
+    var boostDuration: Float = 2.4f,
+    var boostCooldownMax: Float = 6.0f,
+    var boltDamage: Int = 12,
+) {
+    val isBoosting: Boolean get() = boostActiveTimer > 0f
+    val canBoost: Boolean get() = boostActiveTimer <= 0f && boostCooldownTimer <= 0f
+
+    companion object {
+        const val MAX_HP_DEFAULT = 100
+        const val AIM_LIMIT_X = 0.56f
+        const val AIM_MIN_Y = -0.24f
+        const val AIM_MAX_Y = 0.28f
+        const val DRONE_BASE_Y = 0.65f
+        const val DRONE_BASE_Z = 8.4f
+        const val DRONE_BOOST_Z = 11.4f
+        const val CHASE_CAM_HEIGHT_OFFSET = 2.45f
+        const val DRONE_MAX_X = 9.0f
+        const val DRONE_MIN_Y = -2.1f
+        const val DRONE_MAX_Y = 3.6f
+    }
+}
+
+data class EnemyUnit(
+    val id: Int,
+    val kind: EnemyKind,
+    val pattern: MovePattern,
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    var anchorX: Float,
+    var anchorY: Float,
+    var hoverZ: Float,
+    var bobPhase: Float,
+    var weaveSpeed: Float,
+    var weaveAmpX: Float,
+    var weaveAmpY: Float,
+    var hp: Int,
+    val maxHp: Int,
+    var hitFlash: Float = 0f,
+    var fireCooldown: Float = 1.8f,
+    var age: Float = 0f,
+    var stayDuration: Float = 10f,
+    var isRetreating: Boolean = false,
+    var flightState: EnemyFlightState = EnemyFlightState.APPROACHING,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var vz: Float = 0f,
+    var bankRad: Float = 0f,
+    var retreatDirX: Float = 1f,
+    var retreatDirY: Float = 1f,
+    var circleRadius: Float = 4.6f,
+    var orbitAngle: Float = 0f,
+    var radius: Float = 1.55f,
+    var telegraphCharge: Float = 0f,
+    var chargeSoundPlayed: Boolean = false,
+    var baseScore: Int = 150,
+    var coinReward: Int = 10,
+    var damageOnCrash: Int = 20,
+    var bossPhase: Int = 0,
+)
+
+data class MovingObstacle(
+    val id: Int,
+    var x: Float,
+    var y: Float,
+    var z: Float,
+    val baseX: Float,
+    val baseY: Float,
+    val halfWidth: Float,
+    val halfHeight: Float,
+    val moveAmp: Float,
+    val moveSpeed: Float,
+    var phase: Float,
+    val isVertical: Boolean,
+    var hitCooldown: Float = 0f,
+    val halfDepth: Float = 1.25f,
+)
+
+class Projectile {
+    var active: Boolean = false
+    var x: Float = 0f
+    var y: Float = 0f
+    var z: Float = 0f
+    var prevX: Float = 0f
+    var prevY: Float = 0f
+    var prevZ: Float = 0f
+    var vx: Float = 0f
+    var vy: Float = 0f
+    var vz: Float = 0f
+    var fromPlayer: Boolean = true
+    var damage: Int = 12
+    var isHeavy: Boolean = false
+    var life: Float = 0f
+    var maxLife: Float = 1f
+}
+
+class Particle {
+    var active: Boolean = false
+    var x: Float = 0f
+    var y: Float = 0f
+    var z: Float = 0f
+    var vx: Float = 0f
+    var vy: Float = 0f
+    var vz: Float = 0f
+    var life: Float = 0f
+    var maxLife: Float = 1f
+    var size: Float = 0.3f
+    var kind: ParticleKind = ParticleKind.SPARK
+    var warmTint: Float = 0f
+    var rotDeg: Float = 0f
+    var rotSpeed: Float = 0f
+}
+
+class ScorePopup {
+    var active: Boolean = false
+    var x: Float = 0f
+    var y: Float = 0f
+    var z: Float = 20f
+    var vy: Float = 2.4f
+    var life: Float = 0f
+    var maxLife: Float = 0.9f
+    var text: String = ""
+    var isComboBoost: Boolean = false
+}
+
+/**
+ * Pooled cartoon coin that bursts out of defeated enemies and arcs smoothly into the top Coin counter.
+ */
+class FlyingCoin {
+    var active: Boolean = false
+    var startX: Float = 0f // Normalized screen fraction [0..1]
+    var startY: Float = 0f // Normalized screen fraction [0..1]
+    var controlX: Float = 0f
+    var controlY: Float = 0f
+    var elapsed: Float = 0f
+    var duration: Float = 0.65f
+    var spinPhase: Float = 0f
+}
+
+/**
+ * Reusable pooled building / scenery structure drawn with 3D perspective (front, side, roof),
+ * fog fade-in, 9 architectural types, windows, rooftop details, and exact collision bounds.
+ */
+data class CanyonProp(
+    var x: Float,
+    var yBase: Float,
+    var z: Float,
+    var width: Float,
+    var height: Float,
+    var depth: Float,
+    var side: Int,
+    var variant: Int,       // 0..8 (9 distinct building types)
+    var shadeBias: Float,
+    var colorIndex: Int = 0,
+    var windowCols: Int = 3,
+    var windowRows: Int = 5,
+    var windowSeed: Int = 0,
+    var rooftopDetail: Int = 0, // 0=none, 1=ac_units, 2=antenna, 3=water_tank, 4=solar, 5=helipad, 6=billboard, 7=dish, 8=stacks
+    var roofSlope: Float = 0f,  // Extra height or taper for roof geometry
+    var hitCooldown: Float = 0f,
+)
+
+data class StarGoalResult(
+    val completed: Boolean = false,
+    val aboveHalfHealth: Boolean = false,
+    val reachedTargetScore: Boolean = false,
+    val starsEarned: Int = 0,
+    val isNewBestScore: Boolean = false,
+    val coinsEarnedTotal: Int = 0,
+    val dailyBonusCoins: Int = 0,
+    val xpEarnedTotal: Int = 0,
+    val leveledUp: Boolean = false,
+    val newPilotLevel: Int = 0,
+    val droppedGearLabel: String = "",
+    val droppedGearWasDuplicate: Boolean = false,
+    val salvageCoins: Int = 0,
+)
+
+data class HudState(
+    val levelNumber: Int = 1,
+    val world: WorldId = WorldId.DESERT_CANYON,
+    val worldLevelNumber: Int = 1,
+    val levelTitle: String = "",
+    val phase: GamePhase = GamePhase.PLAYING,
+    val isPaused: Boolean = false,
+    val isDailyChallenge: Boolean = false,
+    val tutorialStep: TutorialStep = TutorialStep.NONE,
+    val hp: Int = PlayerState.MAX_HP_DEFAULT,
+    val maxHp: Int = PlayerState.MAX_HP_DEFAULT,
+    val score: Int = 0,
+    val targetScore: Int = 1500,
+    val coinsRun: Int = 0,
+    val xpRun: Int = 0,
+    val destroyedCount: Int = 0,
+    val progress: Float = 0f,
+    val elapsedSeconds: Int = 0,
+    val isLocked: Boolean = false,
+    val showHint: Boolean = true,
+    val isSfxEnabled: Boolean = true,
+    val comboMultiplier: Int = 1,
+    val comboTimerFraction: Float = 0f,
+    val isBoosting: Boolean = false,
+    val boostReadyFraction: Float = 1f,
+    val boostCooldownSeconds: Int = 0,
+    val bossName: String = "",
+    val bossHpFraction: Float = 0f,
+    val hasActiveBoss: Boolean = false,
+    val starResult: StarGoalResult = StarGoalResult(),
+)

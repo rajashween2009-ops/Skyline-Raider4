@@ -1,0 +1,1107 @@
+package com.example.game.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.game.GameViewModel
+import com.example.game.data.LevelCatalog
+import com.example.game.model.GamePhase
+import com.example.game.model.HudState
+import com.example.game.model.TutorialStep
+import com.example.ui.theme.BerryCoral
+import com.example.ui.theme.BerryCoralDeep
+import com.example.ui.theme.CanyonVoid
+import com.example.ui.theme.CreamHighlight
+import com.example.ui.theme.CreamPanel
+import com.example.ui.theme.CreamShadow
+import com.example.ui.theme.FredokaFontFamily
+import com.example.ui.theme.InkEspresso
+import com.example.ui.theme.InkEspressoSoft
+import com.example.ui.theme.SageGreen
+import com.example.ui.theme.SageGreenDeep
+import com.example.ui.theme.SkyTeal
+import com.example.ui.theme.SkyTealDeep
+import com.example.ui.theme.SunbeamGold
+import com.example.ui.theme.SunbeamGoldDeep
+import com.example.ui.theme.TangerineDeep
+import com.example.ui.theme.TangerinePop
+
+@Composable
+fun GameScreen(
+    viewModel: GameViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val hud by viewModel.hudState.collectAsStateWithLifecycle()
+    val frameTick = remember { mutableLongStateOf(0L) }
+    val viewportSize = remember { mutableListOf(IntSize(1920, 1080)) }
+    val activeSkin = viewModel.activeSkin
+
+    BackHandler {
+        if (hud.phase == GamePhase.PLAYING) {
+            viewModel.togglePause()
+        } else {
+            viewModel.openLevelSelect()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nowNanos ->
+                val dt = if (lastNanos == 0L) 1f / 60f else ((nowNanos - lastNanos) * 1e-9f).coerceIn(0f, 0.05f)
+                lastNanos = nowNanos
+                viewModel.stepFrame(dt, nowNanos)
+                frameTick.longValue = nowNanos
+            }
+        }
+    }
+
+    val viewportDesc = stringResource(R.string.cd_game_viewport)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(CanyonVoid)
+            .onSizeChanged { viewportSize[0] = it }
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    val h = viewportSize[0].height.coerceAtLeast(1).toFloat()
+                    val focal = h * viewModel.engine.fovFactor
+                    val sensitivity = viewModel.steeringSensitivity
+                    viewModel.onDragDelta((dragAmount.x / focal) * sensitivity, -(dragAmount.y / focal) * sensitivity)
+                }
+            },
+    ) {
+        GameCanvas(
+            engine = viewModel.engine,
+            activeSkin = activeSkin,
+            frameTickProvider = { frameTick.longValue },
+            viewportDescription = viewportDesc,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        TopHudOverlay(
+            hud = hud,
+            coinPulseProvider = {
+                // Read frameTick inside graphicsLayer so only GPU scale transforms run at 60 FPS
+                frameTick.longValue
+                viewModel.engine.coinCounterPulse
+            },
+            onToggleMute = viewModel::toggleSfxQuick,
+            onPause = viewModel::togglePause,
+            onRestart = viewModel::restartLevel,
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .align(Alignment.TopCenter),
+        )
+
+        // Combo multiplier meter
+        AnimatedVisibility(
+            visible = hud.phase == GamePhase.PLAYING && !hud.isPaused && hud.comboMultiplier > 1,
+            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(start = 14.dp, top = 76.dp),
+        ) {
+            CartoonComboBadge(hud.comboMultiplier, hud.comboTimerFraction)
+        }
+
+        // Boss health bar
+        AnimatedVisibility(
+            visible = hud.phase == GamePhase.PLAYING && !hud.isPaused && hud.hasActiveBoss,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 68.dp),
+        ) {
+            CartoonBossHealthBanner(hud.bossName, hud.bossHpFraction)
+        }
+
+        // Interactive Tutorial Banner
+        if (hud.phase == GamePhase.PLAYING && !hud.isPaused && hud.tutorialStep != TutorialStep.NONE) {
+            CartoonTutorialBanner(
+                step = hud.tutorialStep,
+                onSkip = viewModel::skipTutorial,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(bottom = 24.dp),
+            )
+        } else {
+            AnimatedVisibility(
+                visible = hud.showHint && !hud.isPaused,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(bottom = 22.dp),
+            ) {
+                CartoonChip(fillColor = CreamPanel, shadowColor = CreamShadow) {
+                    Text(
+                        text = stringResource(R.string.hint_drag_autofire),
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = InkEspresso,
+                    )
+                }
+            }
+        }
+
+        // Chunky circular cartoon Boost Button
+        if (hud.phase == GamePhase.PLAYING && !hud.isPaused) {
+            CartoonBoostButton(
+                isBoosting = hud.isBoosting,
+                readyFraction = hud.boostReadyFraction,
+                cooldownSeconds = hud.boostCooldownSeconds,
+                onClick = viewModel::triggerBoost,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(end = 22.dp, bottom = 20.dp),
+            )
+        }
+
+        // Pause Overlay
+        AnimatedVisibility(
+            visible = hud.isPaused && hud.phase == GamePhase.PLAYING,
+            enter = fadeIn() + scaleIn(initialScale = 0.90f),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            CartoonPauseCard(
+                onResume = viewModel::resumeGame,
+                onRetry = viewModel::restartLevel,
+                onSettings = { viewModel.openSettings(fromPause = true) },
+                onMenu = viewModel::openMainMenu,
+            )
+        }
+
+        // Results Overlay
+        AnimatedVisibility(
+            visible = hud.phase != GamePhase.PLAYING,
+            enter = fadeIn() + scaleIn(initialScale = 0.90f),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            val isTutorial = hud.tutorialStep == TutorialStep.COMPLETE
+            CartoonResultCard(
+                hud = hud,
+                isTutorial = isTutorial,
+                hasNextLevel = isTutorial || (!hud.isDailyChallenge && hud.levelNumber < LevelCatalog.TOTAL_LEVELS),
+                onNextLevel = viewModel::playNextLevel,
+                onRetry = viewModel::restartLevel,
+                onLevels = viewModel::openLevelSelect,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopHudOverlay(
+    hud: HudState,
+    coinPulseProvider: () -> Float,
+    onToggleMute: () -> Unit,
+    onPause: () -> Unit,
+    onRestart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hpFraction = (hud.hp.toFloat() / hud.maxHp.toFloat()).coerceIn(0f, 1f)
+    val hpColor = when {
+        hpFraction > 0.50f -> SageGreen
+        hpFraction > 0.28f -> SunbeamGold
+        else -> BerryCoral
+    }
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // Left: Level badge + chunky Hull bar
+        Column(
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.widthIn(min = 148.dp, max = 218.dp),
+        ) {
+            CartoonPanel(
+                fillColor = CreamPanel,
+                shadowColor = CreamShadow,
+                cornerRadius = 14.dp,
+                lipHeight = 4.dp,
+                borderWidth = 2.5.dp,
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = when {
+                                hud.tutorialStep != TutorialStep.NONE -> hud.levelTitle.uppercase()
+                                hud.isDailyChallenge -> hud.levelTitle.uppercase()
+                                else -> "${hud.world.shortName} ${"%02d".format(hud.worldLevelNumber)}"
+                            },
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            color = TangerineDeep,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${hud.hp}/${hud.maxHp}",
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = InkEspresso,
+                        )
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    CartoonProgressBar(
+                        fraction = hpFraction,
+                        fillColor = hpColor,
+                        trackColor = InkEspressoSoft.copy(alpha = 0.35f),
+                        height = 12.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+
+        // Center: Progress + Kills + Bouncing Coin Counter
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .widthIn(min = 170.dp, max = 270.dp)
+                .padding(horizontal = 6.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CartoonChip(fillColor = CreamPanel, shadowColor = CreamShadow) {
+                    Text(
+                        text = "${(hud.progress * 100).toInt()}%",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = InkEspresso,
+                    )
+                    Text(
+                        text = "• ${hud.destroyedCount}",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = SkyTealDeep,
+                    )
+                }
+
+                // Coin chip bounces on GPU layer each time a flying coin arrives
+                CartoonPanel(
+                    fillColor = SunbeamGold,
+                    shadowColor = SunbeamGoldDeep,
+                    cornerRadius = 14.dp,
+                    lipHeight = 3.dp,
+                    borderWidth = 2.5.dp,
+                    modifier = Modifier.graphicsLayer {
+                        val s = 1f + coinPulseProvider() * 0.28f
+                        scaleX = s
+                        scaleY = s
+                    },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MonetizationOn,
+                            contentDescription = stringResource(R.string.hud_coins),
+                            tint = InkEspresso,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "${hud.coinsRun}",
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = InkEspresso,
+                        )
+                    }
+                }
+            }
+            CartoonProgressBar(
+                fraction = hud.progress.coerceIn(0f, 1f),
+                fillColor = SunbeamGold,
+                trackColor = InkEspresso.copy(alpha = 0.45f),
+                height = 10.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        // Right: Score + Timer + Mute + Retry + Pause
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CartoonChip(fillColor = CreamPanel, shadowColor = CreamShadow) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = "${hud.score}",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        lineHeight = 14.sp,
+                        color = InkEspresso,
+                    )
+                    Text(
+                        text = "/ ${hud.targetScore}",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        lineHeight = 11.sp,
+                        color = InkEspressoSoft,
+                    )
+                }
+                Text(
+                    text = formatClock(hud.elapsedSeconds),
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = TangerineDeep,
+                )
+            }
+
+            CartoonIconButton(
+                onClick = onToggleMute,
+                fillColor = if (hud.isSfxEnabled) SkyTeal else CreamShadow,
+                shadowColor = if (hud.isSfxEnabled) SkyTealDeep else InkEspressoSoft,
+                modifier = Modifier.testTag("mute_toggle_button"),
+            ) {
+                Icon(
+                    imageVector = if (hud.isSfxEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                    contentDescription = stringResource(R.string.action_toggle_audio),
+                    tint = if (hud.isSfxEnabled) CreamHighlight else InkEspresso,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
+            CartoonIconButton(
+                onClick = onRestart,
+                fillColor = CreamPanel,
+                shadowColor = CreamShadow,
+                modifier = Modifier.testTag("restart_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = stringResource(R.string.action_restart),
+                    tint = InkEspresso,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
+            CartoonIconButton(
+                onClick = onPause,
+                fillColor = SunbeamGold,
+                shadowColor = SunbeamGoldDeep,
+                modifier = Modifier.testTag("pause_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Pause,
+                    contentDescription = stringResource(R.string.action_pause),
+                    tint = InkEspresso,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartoonTutorialBanner(step: TutorialStep, onSkip: () -> Unit, modifier: Modifier = Modifier) {
+    val label = when (step) {
+        TutorialStep.STEER -> stringResource(R.string.tutorial_step_steer)
+        TutorialStep.SHOOT -> stringResource(R.string.tutorial_step_shoot)
+        TutorialStep.BOOST -> stringResource(R.string.tutorial_step_boost)
+        else -> stringResource(R.string.tutorial_complete_title)
+    }
+    CartoonPanel(
+        fillColor = CreamPanel,
+        shadowColor = CreamShadow,
+        cornerRadius = 18.dp,
+        lipHeight = 5.dp,
+        modifier = modifier.testTag("tutorial_banner"),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = label,
+                fontFamily = FredokaFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = InkEspresso,
+            )
+            CartoonButton(
+                onClick = onSkip,
+                fillColor = SunbeamGold,
+                shadowColor = SunbeamGoldDeep,
+                cornerRadius = 12.dp,
+                lipHeight = 4.dp,
+                borderWidth = 2.5.dp,
+                contentPaddingHorizontal = 14.dp,
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("tutorial_skip_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_skip),
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = InkEspresso,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartoonPauseCard(
+    onResume: () -> Unit,
+    onRetry: () -> Unit,
+    onSettings: () -> Unit,
+    onMenu: () -> Unit,
+) {
+    CartoonPanel(
+        fillColor = CreamPanel,
+        shadowColor = CreamShadow,
+        cornerRadius = 24.dp,
+        lipHeight = 7.dp,
+        borderWidth = 3.5.dp,
+        modifier = Modifier
+            .widthIn(min = 320.dp, max = 396.dp)
+            .testTag("pause_card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CartoonTitleText(
+                text = stringResource(R.string.pause_title),
+                fontSize = 30.sp,
+                color = SunbeamGold,
+                shadowColor = InkEspresso,
+                offsetY = 3.dp,
+            )
+            CartoonButton(
+                onClick = onResume,
+                fillColor = SageGreen,
+                shadowColor = SageGreenDeep,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("pause_resume_button"),
+            ) {
+                Icon(Icons.Rounded.PlayArrow, null, tint = InkEspresso, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.action_resume),
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = InkEspresso,
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CartoonButton(
+                    onClick = onRetry,
+                    fillColor = SunbeamGold,
+                    shadowColor = SunbeamGoldDeep,
+                    contentPaddingHorizontal = 10.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("pause_retry_button"),
+                ) {
+                    Icon(Icons.Rounded.Refresh, null, tint = InkEspresso, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.action_restart_upper),
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = InkEspresso,
+                    )
+                }
+                CartoonButton(
+                    onClick = onSettings,
+                    fillColor = SkyTeal,
+                    shadowColor = SkyTealDeep,
+                    contentPaddingHorizontal = 10.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("pause_settings_button"),
+                ) {
+                    Icon(Icons.Rounded.Settings, null, tint = CreamHighlight, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.action_settings),
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = CreamHighlight,
+                    )
+                }
+            }
+            CartoonButton(
+                onClick = onMenu,
+                fillColor = TangerinePop,
+                shadowColor = TangerineDeep,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("pause_menu_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_menu),
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = CreamHighlight,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartoonComboBadge(multiplier: Int, timerFraction: Float) {
+    CartoonPanel(
+        fillColor = SunbeamGold,
+        shadowColor = SunbeamGoldDeep,
+        cornerRadius = 14.dp,
+        lipHeight = 4.dp,
+        borderWidth = 2.5.dp,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)) {
+            Text(
+                text = stringResource(R.string.hud_combo_fmt, multiplier),
+                fontFamily = FredokaFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = InkEspresso,
+            )
+            Spacer(Modifier.height(2.dp))
+            CartoonProgressBar(
+                fraction = timerFraction.coerceIn(0f, 1f),
+                fillColor = TangerinePop,
+                trackColor = InkEspresso.copy(alpha = 0.3f),
+                height = 8.dp,
+                modifier = Modifier.width(82.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CartoonBossHealthBanner(bossName: String, hpFraction: Float) {
+    CartoonPanel(
+        fillColor = CreamPanel,
+        shadowColor = CreamShadow,
+        cornerRadius = 16.dp,
+        lipHeight = 4.dp,
+        borderWidth = 3.dp,
+        modifier = Modifier.widthIn(min = 260.dp, max = 380.dp),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    text = bossName,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = BerryCoralDeep,
+                )
+                Text(
+                    text = "${(hpFraction * 100).toInt()}%",
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = InkEspresso,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            CartoonProgressBar(
+                fraction = hpFraction.coerceIn(0f, 1f),
+                fillColor = BerryCoral,
+                trackColor = InkEspressoSoft.copy(alpha = 0.35f),
+                height = 12.dp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CartoonBoostButton(
+    isBoosting: Boolean,
+    readyFraction: Float,
+    cooldownSeconds: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ready = !isBoosting && cooldownSeconds == 0
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && ready) 0.90f else if (isBoosting) 1.07f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "boost_scale",
+    )
+    val pressOffset by animateDpAsState(
+        targetValue = if (pressed && ready) 5.dp else 0.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
+        label = "boost_press",
+    )
+
+    val fillColor = when {
+        isBoosting -> SunbeamGold
+        ready -> SkyTeal
+        else -> CreamShadow
+    }
+    val lipColor = when {
+        isBoosting -> SunbeamGoldDeep
+        ready -> SkyTealDeep
+        else -> InkEspressoSoft
+    }
+    val contentTint = if (isBoosting || !ready) InkEspresso else CreamHighlight
+    val cdText = stringResource(R.string.cd_boost_button)
+
+    Box(
+        modifier = modifier
+            .size(width = 78.dp, height = 84.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = ready,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = cdText }
+            .testTag("boost_button"),
+    ) {
+        // Extruded cartoon shadow base
+        Box(
+            modifier = Modifier
+                .size(78.dp)
+                .offset(y = 6.dp)
+                .clip(CircleShape)
+                .background(lipColor)
+                .border(3.5.dp, InkEspresso, CircleShape),
+        )
+        // Main chunky circular cap
+        Box(
+            modifier = Modifier
+                .size(78.dp)
+                .offset(y = pressOffset)
+                .clip(CircleShape)
+                .background(fillColor)
+                .border(3.5.dp, InkEspresso, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Charge fill rising from bottom during cooldown
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height((78f * readyFraction.coerceIn(0f, 1f)).dp)
+                    .background(if (isBoosting) Color.White.copy(alpha = 0.25f) else SkyTeal.copy(alpha = if (ready) 0.1f else 0.45f)),
+            )
+            // Glossy top crescent pill
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 8.dp)
+                    .size(width = 36.dp, height = 9.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.36f)),
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Rounded.Bolt, null, tint = contentTint, modifier = Modifier.size(28.dp))
+                Text(
+                    text = when {
+                        isBoosting -> stringResource(R.string.boost_active)
+                        cooldownSeconds > 0 -> stringResource(R.string.boost_cooldown_fmt, cooldownSeconds)
+                        else -> stringResource(R.string.action_boost)
+                    },
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = contentTint,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartoonResultCard(
+    hud: HudState,
+    isTutorial: Boolean,
+    hasNextLevel: Boolean,
+    onNextLevel: () -> Unit,
+    onRetry: () -> Unit,
+    onLevels: () -> Unit,
+) {
+    val isVictory = hud.phase == GamePhase.VICTORY
+    val titleColor = if (isVictory) SageGreen else BerryCoral
+    val stars = hud.starResult
+
+    CartoonPanel(
+        fillColor = CreamPanel,
+        shadowColor = CreamShadow,
+        cornerRadius = 24.dp,
+        lipHeight = 7.dp,
+        borderWidth = 3.5.dp,
+        modifier = Modifier
+            .widthIn(min = 340.dp, max = 480.dp)
+            .testTag("level_result_card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CartoonTitleText(
+                text = when {
+                    isTutorial -> stringResource(R.string.tutorial_complete_title)
+                    isVictory -> stringResource(R.string.result_victory_title)
+                    else -> stringResource(R.string.result_defeat_title)
+                },
+                fontSize = 28.sp,
+                color = titleColor,
+                shadowColor = InkEspresso,
+                offsetY = 3.dp,
+            )
+
+            if (!isTutorial) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (i in 1..3) {
+                        val earned = isVictory && i <= stars.starsEarned
+                        Box(contentAlignment = Alignment.Center) {
+                            if (earned) {
+                                Icon(Icons.Rounded.Star, null, tint = InkEspresso, modifier = Modifier.size(40.dp))
+                                Icon(Icons.Rounded.Star, null, tint = SunbeamGold, modifier = Modifier.size(32.dp))
+                            } else {
+                                Icon(Icons.Rounded.StarBorder, null, tint = InkEspressoSoft.copy(alpha = 0.45f), modifier = Modifier.size(34.dp))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isVictory && (stars.coinsEarnedTotal > 0 || stars.xpEarnedTotal > 0 || stars.isNewBestScore || stars.leveledUp || stars.droppedGearLabel.isNotBlank())) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (stars.coinsEarnedTotal > 0) {
+                        CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
+                            Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(15.dp))
+                            Text(
+                                text = stringResource(R.string.result_coins_earned_fmt, stars.coinsEarnedTotal),
+                                fontFamily = FredokaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = InkEspresso,
+                            )
+                        }
+                    }
+                    if (stars.xpEarnedTotal > 0) {
+                        CartoonChip(fillColor = SkyTeal, shadowColor = SkyTealDeep) {
+                            Text(
+                                text = stringResource(R.string.result_xp_earned_fmt, stars.xpEarnedTotal),
+                                fontFamily = FredokaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = CreamHighlight,
+                            )
+                        }
+                    }
+                    if (stars.isNewBestScore) {
+                        CartoonChip(fillColor = TangerinePop, shadowColor = TangerineDeep) {
+                            Text(
+                                text = stringResource(R.string.result_new_best),
+                                fontFamily = FredokaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = CreamHighlight,
+                            )
+                        }
+                    }
+                }
+                if (stars.leveledUp || stars.droppedGearLabel.isNotBlank()) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (stars.leveledUp) {
+                            CartoonChip(
+                                fillColor = SageGreen,
+                                shadowColor = SageGreenDeep,
+                                modifier = Modifier.testTag("result_level_up_chip"),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.result_level_up_fmt, stars.newPilotLevel),
+                                    fontFamily = FredokaFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = InkEspresso,
+                                )
+                            }
+                        }
+                        if (stars.droppedGearLabel.isNotBlank()) {
+                            val lootText = if (stars.droppedGearWasDuplicate) {
+                                stringResource(R.string.result_gear_salvage_fmt, stars.droppedGearLabel, stars.salvageCoins)
+                            } else {
+                                stringResource(R.string.result_gear_drop_fmt, stars.droppedGearLabel)
+                            }
+                            CartoonChip(
+                                fillColor = if (stars.droppedGearWasDuplicate) CreamPanel else SunbeamGold,
+                                shadowColor = if (stars.droppedGearWasDuplicate) CreamShadow else SunbeamGoldDeep,
+                                modifier = Modifier.testTag("result_gear_drop_chip"),
+                            ) {
+                                Text(
+                                    text = lootText,
+                                    fontFamily = FredokaFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    color = InkEspresso,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!isTutorial) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(CreamShadow.copy(alpha = 0.65f))
+                        .border(2.dp, InkEspresso, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    CartoonStarGoalRow(stringResource(R.string.goal_complete), isVictory && stars.completed)
+                    CartoonStarGoalRow(stringResource(R.string.goal_hull), isVictory && stars.aboveHalfHealth)
+                    CartoonStarGoalRow(stringResource(R.string.goal_score_fmt, hud.targetScore), isVictory && stars.reachedTargetScore)
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    CartoonResultStat(stringResource(R.string.stat_score), hud.score.toString())
+                    CartoonResultStat(stringResource(R.string.stat_destroyed), hud.destroyedCount.toString())
+                    CartoonResultStat(stringResource(R.string.stat_time), formatClock(hud.elapsedSeconds))
+                    CartoonResultStat(stringResource(R.string.stat_hull_left), "${hud.hp}%")
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CartoonButton(
+                    onClick = onLevels,
+                    fillColor = SkyTeal,
+                    shadowColor = SkyTealDeep,
+                    contentPaddingHorizontal = 8.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("result_levels_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_levels),
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = CreamHighlight,
+                    )
+                }
+                if (!isTutorial) {
+                    CartoonButton(
+                        onClick = onRetry,
+                        fillColor = if (isVictory && hasNextLevel) SunbeamGold else TangerinePop,
+                        shadowColor = if (isVictory && hasNextLevel) SunbeamGoldDeep else TangerineDeep,
+                        contentPaddingHorizontal = 8.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(50.dp)
+                            .testTag("result_restart_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_restart_upper),
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = if (isVictory && hasNextLevel) InkEspresso else CreamHighlight,
+                        )
+                    }
+                }
+                if (isVictory && hasNextLevel) {
+                    CartoonButton(
+                        onClick = onNextLevel,
+                        fillColor = SageGreen,
+                        shadowColor = SageGreenDeep,
+                        contentPaddingHorizontal = 8.dp,
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .height(50.dp)
+                            .testTag("result_next_level_button"),
+                    ) {
+                        Text(
+                            text = if (isTutorial) stringResource(R.string.action_play) else stringResource(R.string.action_next_level),
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = InkEspresso,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartoonStarGoalRow(label: String, met: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(
+            imageVector = if (met) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (met) SageGreenDeep else InkEspressoSoft.copy(alpha = 0.5f),
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = label,
+            fontFamily = FredokaFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            color = if (met) InkEspresso else InkEspressoSoft,
+        )
+    }
+}
+
+@Composable
+private fun CartoonResultStat(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = label,
+            fontFamily = FredokaFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+            color = InkEspressoSoft,
+        )
+        Text(
+            text = value,
+            fontFamily = FredokaFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
+            color = InkEspresso,
+        )
+    }
+}
+
+private fun formatClock(totalSeconds: Int): String {
+    val safe = totalSeconds.coerceAtLeast(0)
+    return "%02d:%02d".format(safe / 60, safe % 60)
+}

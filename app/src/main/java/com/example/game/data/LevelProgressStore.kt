@@ -1,0 +1,420 @@
+package com.example.game.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.example.game.assets.DroneSkinCatalog
+import com.example.game.assets.WorldId
+
+enum class UpgradeType(val title: String, val key: String) {
+    ARMOUR("Armour", "upgrade_armour"),
+    FIREPOWER("Firepower", "upgrade_firepower"),
+    BOOST("Boost", "upgrade_boost"),
+}
+
+data class DroneUpgrades(
+    val armourLevel: Int = 1,
+    val firepowerLevel: Int = 1,
+    val boostLevel: Int = 1,
+) {
+    val maxHp: Int get() = 100 + (armourLevel - 1) * 25
+    val boltDamage: Int get() = when (firepowerLevel) {
+        1 -> 12
+        2 -> 15
+        3 -> 19
+        4 -> 23
+        else -> 28
+    }
+    val boostDuration: Float get() = 2.4f + (boostLevel - 1) * 0.525f
+    val boostCooldown: Float get() = (6.0f - (boostLevel - 1) * 0.625f).coerceAtLeast(3.5f)
+
+    fun levelOf(type: UpgradeType): Int = when (type) {
+        UpgradeType.ARMOUR -> armourLevel
+        UpgradeType.FIREPOWER -> firepowerLevel
+        UpgradeType.BOOST -> boostLevel
+    }
+
+    companion object {
+        const val MAX_LEVEL = 5
+        val COSTS = intArrayOf(100, 220, 400, 650)
+
+        fun nextCost(currentLevel: Int): Int? {
+            if (currentLevel >= MAX_LEVEL) return null
+            val idx = (currentLevel - 1).coerceIn(0, COSTS.lastIndex)
+            return COSTS[idx]
+        }
+    }
+}
+
+data class GameSettings(
+    val sfxEnabled: Boolean = true,
+    val musicEnabled: Boolean = true,
+    val vibrationEnabled: Boolean = true,
+    val steeringSensitivity: Float = 1.45f,
+)
+
+data class LevelRecord(
+    val levelNumber: Int,
+    val bestStars: Int = 0,
+    val bestScore: Int = 0,
+    val isUnlocked: Boolean = false,
+)
+
+data class ProgressSnapshot(
+    val records: List<LevelRecord>,
+    val totalStars: Int,
+    val maxStars: Int,
+    val coins: Int,
+    val upgrades: DroneUpgrades,
+    val ownedSkinIds: Set<String>,
+    val selectedSkinId: String,
+    val unlockedWorlds: Set<WorldId>,
+    val dailyDateKey: Int,
+    val dailyCompletedToday: Boolean,
+    val tutorialCompleted: Boolean,
+    val settings: GameSettings,
+    val pilotLevelInfo: PilotLevelInfo = RpgCatalog.computePilotLevel(0, 0),
+    val unlockedSkillIds: Set<String> = emptySet(),
+    val ownedGearIds: Set<String> = RpgCatalog.STARTER_GEAR_IDS,
+    val equippedLoadout: GearLoadout = GearLoadout(),
+) {
+    val effectiveStats: EffectiveDroneStats
+        get() = RpgCatalog.computeEffectiveStats(upgrades, unlockedSkillIds, equippedLoadout)
+}
+
+data class XpGainResult(
+    val previousLevel: Int,
+    val info: PilotLevelInfo,
+    val leveledUp: Boolean,
+)
+
+data class GearGrantResult(
+    val item: GearItem,
+    val wasDuplicate: Boolean,
+    val salvageCoins: Int,
+)
+
+interface ProgressStorage {
+    fun getInt(key: String, defaultValue: Int): Int
+    fun putInt(key: String, value: Int)
+    fun getBoolean(key: String, defaultValue: Boolean): Boolean
+    fun putBoolean(key: String, value: Boolean)
+    fun getFloat(key: String, defaultValue: Float): Float
+    fun putFloat(key: String, value: Float)
+    fun getString(key: String, defaultValue: String): String
+    fun putString(key: String, value: String)
+}
+
+class SharedPrefsProgressStorage(context: Context) : ProgressStorage {
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    override fun getInt(key: String, defaultValue: Int): Int = prefs.getInt(key, defaultValue)
+    override fun putInt(key: String, value: Int) = prefs.edit().putInt(key, value).apply()
+    override fun getBoolean(key: String, defaultValue: Boolean): Boolean = prefs.getBoolean(key, defaultValue)
+    override fun putBoolean(key: String, value: Boolean) = prefs.edit().putBoolean(key, value).apply()
+    override fun getFloat(key: String, defaultValue: Float): Float = prefs.getFloat(key, defaultValue)
+    override fun putFloat(key: String, value: Float) = prefs.edit().putFloat(key, value).apply()
+    override fun getString(key: String, defaultValue: String): String = prefs.getString(key, defaultValue) ?: defaultValue
+    override fun putString(key: String, value: String) = prefs.edit().putString(key, value).apply()
+
+    companion object {
+        private const val PREFS_NAME = "skyline_raider_progress"
+    }
+}
+
+data class CompletionRewardSummary(
+    val isNewBestScore: Boolean,
+    val newlyEarnedStars: Int,
+    val coinsFromStars: Int,
+    val dailyBonusCoins: Int,
+    val totalBonusCoins: Int,
+)
+
+/**
+ * Offline local store for all 30 levels, star unlocks, coins, upgrades, 6 skins, daily challenge, settings, and tutorial flag.
+ */
+class LevelProgressStore(
+    private val storage: ProgressStorage,
+) {
+    fun getCoins(): Int = storage.getInt(KEY_COINS, 0).coerceAtLeast(0)
+
+    fun addCoins(amount: Int) {
+        if (amount <= 0) return
+        storage.putInt(KEY_COINS, getCoins() + amount)
+    }
+
+    fun spendCoins(amount: Int): Boolean {
+        val current = getCoins()
+        if (amount < 0 || current < amount) return false
+        storage.putInt(KEY_COINS, current - amount)
+        return true
+    }
+
+    fun getBestStars(levelNumber: Int): Int = storage.getInt(starsKey(levelNumber), 0).coerceIn(0, 3)
+
+    fun getBestScore(levelNumber: Int): Int = storage.getInt(scoreKey(levelNumber), 0).coerceAtLeast(0)
+
+    fun getTotalStars(): Int {
+        var total = 0
+        for (i in 1..LevelCatalog.TOTAL_LEVELS) {
+            total += getBestStars(i)
+        }
+        return total
+    }
+
+    fun getHighestUnlockedInWorld(world: WorldId): Int {
+        if (!isWorldUnlocked(world)) return -1
+        return storage.getInt(worldUnlockedKey(world), world.firstLevel)
+            .coerceIn(world.firstLevel, world.lastLevel)
+    }
+
+    fun isWorldUnlocked(world: WorldId): Boolean = getTotalStars() >= world.starsRequired
+
+    fun isLevelUnlocked(levelNumber: Int): Boolean {
+        val cfg = LevelCatalog.getLevel(levelNumber)
+        if (!isWorldUnlocked(cfg.world)) return false
+        return levelNumber <= getHighestUnlockedInWorld(cfg.world)
+    }
+
+    fun recordLevelCompletion(levelNumber: Int, starsEarned: Int, score: Int): CompletionRewardSummary {
+        val cfg = LevelCatalog.getLevel(levelNumber)
+        val clampedStars = starsEarned.coerceIn(1, 3)
+        val prevBestScore = getBestScore(levelNumber)
+        val prevBestStars = getBestStars(levelNumber)
+        val isNewBestScore = score > prevBestScore
+        val newlyEarnedStars = (clampedStars - prevBestStars).coerceAtLeast(0)
+
+        if (clampedStars > prevBestStars) {
+            storage.putInt(starsKey(levelNumber), clampedStars)
+        }
+        if (isNewBestScore) {
+            storage.putInt(scoreKey(levelNumber), score)
+        }
+
+        val nextLevel = (levelNumber + 1).coerceAtMost(cfg.world.lastLevel)
+        if (nextLevel > getHighestUnlockedInWorld(cfg.world)) {
+            storage.putInt(worldUnlockedKey(cfg.world), nextLevel)
+        }
+
+        val coinsFromStars = newlyEarnedStars * COINS_PER_NEW_STAR + COMPLETION_BASE_COINS
+        addCoins(coinsFromStars)
+
+        return CompletionRewardSummary(
+            isNewBestScore = isNewBestScore,
+            newlyEarnedStars = newlyEarnedStars,
+            coinsFromStars = coinsFromStars,
+            dailyBonusCoins = 0,
+            totalBonusCoins = coinsFromStars,
+        )
+    }
+
+    fun isDailyCompletedToday(dateKey: Int = LevelCatalog.todayDateKey()): Boolean {
+        return storage.getInt(KEY_DAILY_CLAIMED_DATE, 0) == dateKey
+    }
+
+    fun claimDailyChallenge(dateKey: Int = LevelCatalog.todayDateKey()): Int {
+        if (isDailyCompletedToday(dateKey)) return 0
+        storage.putInt(KEY_DAILY_CLAIMED_DATE, dateKey)
+        addCoins(DAILY_CHALLENGE_REWARD_COINS)
+        return DAILY_CHALLENGE_REWARD_COINS
+    }
+
+    fun getUpgrades(): DroneUpgrades = DroneUpgrades(
+        armourLevel = storage.getInt(UpgradeType.ARMOUR.key, 1).coerceIn(1, DroneUpgrades.MAX_LEVEL),
+        firepowerLevel = storage.getInt(UpgradeType.FIREPOWER.key, 1).coerceIn(1, DroneUpgrades.MAX_LEVEL),
+        boostLevel = storage.getInt(UpgradeType.BOOST.key, 1).coerceIn(1, DroneUpgrades.MAX_LEVEL),
+    )
+
+    fun buyUpgrade(type: UpgradeType): Boolean {
+        val current = getUpgrades().levelOf(type)
+        val cost = DroneUpgrades.nextCost(current) ?: return false
+        if (!spendCoins(cost)) return false
+        storage.putInt(type.key, current + 1)
+        return true
+    }
+
+    fun getOwnedSkinIds(): Set<String> {
+        val raw = storage.getString(KEY_OWNED_SKINS, DEFAULT_SKIN_ID)
+        return raw.split(",").filter { it.isNotBlank() }.toSet() + DEFAULT_SKIN_ID
+    }
+
+    fun getSelectedSkinId(): String {
+        val id = storage.getString(KEY_SELECTED_SKIN, DEFAULT_SKIN_ID)
+        return if (id in getOwnedSkinIds()) id else DEFAULT_SKIN_ID
+    }
+
+    fun buyOrEquipSkin(skinId: String): Boolean {
+        val skin = DroneSkinCatalog.getById(skinId)
+        val owned = getOwnedSkinIds()
+        if (skin.id in owned) {
+            storage.putString(KEY_SELECTED_SKIN, skin.id)
+            return true
+        }
+        if (!spendCoins(skin.costCoins)) return false
+        val updated = (owned + skin.id).joinToString(",")
+        storage.putString(KEY_OWNED_SKINS, updated)
+        storage.putString(KEY_SELECTED_SKIN, skin.id)
+        return true
+    }
+
+    fun getSettings(): GameSettings = GameSettings(
+        sfxEnabled = storage.getBoolean(KEY_SFX_ENABLED, true),
+        musicEnabled = storage.getBoolean(KEY_MUSIC_ENABLED, true),
+        vibrationEnabled = storage.getBoolean(KEY_VIBRATION_ENABLED, true),
+        steeringSensitivity = storage.getFloat(KEY_STEERING_SENSITIVITY, 1.45f).coerceIn(0.7f, 2.2f),
+    )
+
+    fun saveSettings(settings: GameSettings) {
+        storage.putBoolean(KEY_SFX_ENABLED, settings.sfxEnabled)
+        storage.putBoolean(KEY_MUSIC_ENABLED, settings.musicEnabled)
+        storage.putBoolean(KEY_VIBRATION_ENABLED, settings.vibrationEnabled)
+        storage.putFloat(KEY_STEERING_SENSITIVITY, settings.steeringSensitivity.coerceIn(0.7f, 2.2f))
+    }
+
+    fun isTutorialCompleted(): Boolean = storage.getBoolean(KEY_TUTORIAL_DONE, false)
+
+    fun markTutorialCompleted() {
+        storage.putBoolean(KEY_TUTORIAL_DONE, true)
+    }
+
+    // ---- Light RPG Persistence (XP, Pilot Levels, Skill Tree, Gear Loadout) ----
+
+    fun getTotalXp(): Int = storage.getInt(KEY_PILOT_XP, 0).coerceAtLeast(0)
+
+    fun getUnlockedSkillIds(): Set<String> {
+        val raw = storage.getString(KEY_UNLOCKED_SKILLS, "")
+        return raw.split(",").filter { it.isNotBlank() && RpgCatalog.skillById(it) != null }.toSet()
+    }
+
+    fun getPilotLevelInfo(): PilotLevelInfo =
+        RpgCatalog.computePilotLevel(getTotalXp(), getUnlockedSkillIds().size)
+
+    fun addXp(amount: Int): XpGainResult {
+        val prevInfo = getPilotLevelInfo()
+        val safeAmount = amount.coerceAtLeast(0)
+        if (safeAmount > 0) {
+            storage.putInt(KEY_PILOT_XP, getTotalXp() + safeAmount)
+        }
+        val nextInfo = getPilotLevelInfo()
+        return XpGainResult(
+            previousLevel = prevInfo.level,
+            info = nextInfo,
+            leveledUp = nextInfo.level > prevInfo.level,
+        )
+    }
+
+    fun unlockSkill(skillId: String): Boolean {
+        val skill = RpgCatalog.skillById(skillId) ?: return false
+        val unlocked = getUnlockedSkillIds()
+        if (skill.id in unlocked) return false
+        if (skill.prerequisiteId != null && skill.prerequisiteId !in unlocked) return false
+        val info = getPilotLevelInfo()
+        if (info.skillPointsAvailable <= 0) return false
+        val updated = (unlocked + skill.id).joinToString(",")
+        storage.putString(KEY_UNLOCKED_SKILLS, updated)
+        return true
+    }
+
+    fun getOwnedGearIds(): Set<String> {
+        val raw = storage.getString(KEY_OWNED_GEAR, "")
+        val parsed = raw.split(",").filter { it.isNotBlank() && RpgCatalog.gearById(it) != null }.toSet()
+        return parsed + RpgCatalog.STARTER_GEAR_IDS
+    }
+
+    fun getEquippedLoadout(): GearLoadout {
+        val owned = getOwnedGearIds()
+        val w = storage.getString(KEY_EQUIPPED_WEAPON, RpgCatalog.STARTER_WEAPON_ID)
+        val wi = storage.getString(KEY_EQUIPPED_WINGS, RpgCatalog.STARTER_WINGS_ID)
+        val c = storage.getString(KEY_EQUIPPED_CORE, RpgCatalog.STARTER_CORE_ID)
+        return GearLoadout(
+            weaponId = if (w in owned && RpgCatalog.gearById(w)?.slot == GearSlot.WEAPON) w else RpgCatalog.STARTER_WEAPON_ID,
+            wingsId = if (wi in owned && RpgCatalog.gearById(wi)?.slot == GearSlot.WINGS) wi else RpgCatalog.STARTER_WINGS_ID,
+            coreId = if (c in owned && RpgCatalog.gearById(c)?.slot == GearSlot.CORE) c else RpgCatalog.STARTER_CORE_ID,
+        )
+    }
+
+    fun grantGear(gearId: String): GearGrantResult? {
+        val item = RpgCatalog.gearById(gearId) ?: return null
+        val owned = getOwnedGearIds()
+        return if (item.id in owned) {
+            val salvage = item.rarity.salvageCoins
+            addCoins(salvage)
+            GearGrantResult(item = item, wasDuplicate = true, salvageCoins = salvage)
+        } else {
+            val updated = (owned + item.id).joinToString(",")
+            storage.putString(KEY_OWNED_GEAR, updated)
+            GearGrantResult(item = item, wasDuplicate = false, salvageCoins = 0)
+        }
+    }
+
+    fun equipGear(gearId: String): Boolean {
+        val item = RpgCatalog.gearById(gearId) ?: return false
+        if (item.id !in getOwnedGearIds()) return false
+        val key = when (item.slot) {
+            GearSlot.WEAPON -> KEY_EQUIPPED_WEAPON
+            GearSlot.WINGS -> KEY_EQUIPPED_WINGS
+            GearSlot.CORE -> KEY_EQUIPPED_CORE
+        }
+        storage.putString(key, item.id)
+        return true
+    }
+
+    fun snapshot(dateKey: Int = LevelCatalog.todayDateKey()): ProgressSnapshot {
+        val total = getTotalStars()
+        val unlockedWorlds = WorldId.entries.filter { total >= it.starsRequired }.toSet()
+        val list = LevelCatalog.ALL_LEVELS.map { cfg ->
+            LevelRecord(
+                levelNumber = cfg.number,
+                bestStars = getBestStars(cfg.number),
+                bestScore = getBestScore(cfg.number),
+                isUnlocked = cfg.world in unlockedWorlds && cfg.number <= getHighestUnlockedInWorld(cfg.world),
+            )
+        }
+        val skills = getUnlockedSkillIds()
+        return ProgressSnapshot(
+            records = list,
+            totalStars = total,
+            maxStars = LevelCatalog.TOTAL_LEVELS * 3,
+            coins = getCoins(),
+            upgrades = getUpgrades(),
+            ownedSkinIds = getOwnedSkinIds(),
+            selectedSkinId = getSelectedSkinId(),
+            unlockedWorlds = unlockedWorlds,
+            dailyDateKey = dateKey,
+            dailyCompletedToday = isDailyCompletedToday(dateKey),
+            tutorialCompleted = isTutorialCompleted(),
+            settings = getSettings(),
+            pilotLevelInfo = RpgCatalog.computePilotLevel(getTotalXp(), skills.size),
+            unlockedSkillIds = skills,
+            ownedGearIds = getOwnedGearIds(),
+            equippedLoadout = getEquippedLoadout(),
+        )
+    }
+
+    companion object {
+        const val COINS_PER_NEW_STAR = 50
+        const val COMPLETION_BASE_COINS = 25
+        const val DAILY_CHALLENGE_REWARD_COINS = 250
+        const val DEFAULT_SKIN_ID = "vanguard"
+
+        private const val KEY_COINS = "coins_balance"
+        private const val KEY_DAILY_CLAIMED_DATE = "daily_last_claimed_date"
+        private const val KEY_OWNED_SKINS = "owned_drone_skins"
+        private const val KEY_SELECTED_SKIN = "selected_drone_skin"
+        private const val KEY_SFX_ENABLED = "setting_sfx_enabled"
+        private const val KEY_MUSIC_ENABLED = "setting_music_enabled"
+        private const val KEY_VIBRATION_ENABLED = "setting_vibration_enabled"
+        private const val KEY_STEERING_SENSITIVITY = "setting_steering_sensitivity"
+        private const val KEY_TUTORIAL_DONE = "tutorial_completed"
+        private const val KEY_PILOT_XP = "rpg_pilot_xp"
+        private const val KEY_UNLOCKED_SKILLS = "rpg_unlocked_skills"
+        private const val KEY_OWNED_GEAR = "rpg_owned_gear"
+        private const val KEY_EQUIPPED_WEAPON = "rpg_equipped_weapon"
+        private const val KEY_EQUIPPED_WINGS = "rpg_equipped_wings"
+        private const val KEY_EQUIPPED_CORE = "rpg_equipped_core"
+
+        private fun starsKey(level: Int) = "level_${level}_stars"
+        private fun scoreKey(level: Int) = "level_${level}_best_score"
+        private fun worldUnlockedKey(world: WorldId) = "world_${world.index}_unlocked_level"
+    }
+}

@@ -1,0 +1,926 @@
+package com.example.game.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.game.assets.DroneSkin
+import com.example.game.assets.DroneSkinCatalog
+import com.example.game.data.DroneUpgrades
+import com.example.game.data.EffectiveDroneStats
+import com.example.game.data.GearItem
+import com.example.game.data.GearLoadout
+import com.example.game.data.GearRarity
+import com.example.game.data.GearSlot
+import com.example.game.data.PilotLevelInfo
+import com.example.game.data.ProgressSnapshot
+import com.example.game.data.RpgCatalog
+import com.example.game.data.SkillBranch
+import com.example.game.data.SkillNode
+import com.example.game.data.UpgradeType
+import com.example.ui.theme.BerryCoral
+import com.example.ui.theme.BerryCoralDeep
+import com.example.ui.theme.CreamHighlight
+import com.example.ui.theme.CreamPanel
+import com.example.ui.theme.CreamShadow
+import com.example.ui.theme.FredokaFontFamily
+import com.example.ui.theme.InkEspresso
+import com.example.ui.theme.InkEspressoSoft
+import com.example.ui.theme.SageGreen
+import com.example.ui.theme.SageGreenDeep
+import com.example.ui.theme.SkyTeal
+import com.example.ui.theme.SkyTealDeep
+import com.example.ui.theme.SunbeamGold
+import com.example.ui.theme.SunbeamGoldDeep
+import com.example.ui.theme.TangerineDeep
+import com.example.ui.theme.TangerinePop
+
+@Composable
+fun GarageScreen(
+    progress: ProgressSnapshot,
+    onBuyUpgrade: (UpgradeType) -> Unit,
+    onBuyOrEquipSkin: (String) -> Unit,
+    onUnlockSkill: (String) -> Unit,
+    onEquipGear: (String) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var activeTab by remember { mutableIntStateOf(0) } // 0=Upgrades, 1=Skills, 2=Gear, 3=Skins
+    BackHandler(onBack = onBack)
+
+    val pilot = progress.pilotLevelInfo
+    val stats = progress.effectiveStats
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFFF3C37D)),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Header with Back, 4 chunky RPG tabs, Pilot SP badge, and Coins
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CartoonIconButton(
+                        onClick = onBack,
+                        fillColor = CreamPanel,
+                        shadowColor = CreamShadow,
+                        modifier = Modifier.testTag("garage_back_button"),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                            tint = InkEspresso,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    CartoonTitleText(
+                        text = stringResource(R.string.garage_title),
+                        fontSize = 26.sp,
+                        color = CreamHighlight,
+                        shadowColor = InkEspresso,
+                        offsetY = 3.dp,
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GarageTabChip(
+                        label = stringResource(R.string.garage_tab_upgrades),
+                        selected = activeTab == 0,
+                        onClick = { activeTab = 0 },
+                        tag = "garage_tab_upgrades",
+                    )
+                    GarageTabChip(
+                        label = stringResource(R.string.garage_tab_skills),
+                        selected = activeTab == 1,
+                        badgeText = if (pilot.skillPointsAvailable > 0) "${pilot.skillPointsAvailable}" else null,
+                        onClick = { activeTab = 1 },
+                        tag = "garage_tab_skills",
+                    )
+                    GarageTabChip(
+                        label = stringResource(R.string.garage_tab_gear),
+                        selected = activeTab == 2,
+                        onClick = { activeTab = 2 },
+                        tag = "garage_tab_gear",
+                    )
+                    GarageTabChip(
+                        label = stringResource(R.string.garage_tab_skins),
+                        selected = activeTab == 3,
+                        onClick = { activeTab = 3 },
+                        tag = "garage_tab_skins",
+                    )
+                }
+
+                CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
+                    Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = "${progress.coins}",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = InkEspresso,
+                    )
+                }
+            }
+
+            when (activeTab) {
+                0 -> UpgradesContent(
+                    upgrades = progress.upgrades,
+                    stats = stats,
+                    coins = progress.coins,
+                    onBuyUpgrade = onBuyUpgrade,
+                )
+                1 -> SkillsContent(
+                    pilot = pilot,
+                    unlockedIds = progress.unlockedSkillIds,
+                    onUnlockSkill = onUnlockSkill,
+                )
+                2 -> GearContent(
+                    ownedIds = progress.ownedGearIds,
+                    loadout = progress.equippedLoadout,
+                    stats = stats,
+                    onEquipGear = onEquipGear,
+                )
+                else -> SkinsContent(
+                    ownedIds = progress.ownedSkinIds,
+                    selectedId = progress.selectedSkinId,
+                    coins = progress.coins,
+                    onBuyOrEquip = onBuyOrEquipSkin,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GarageTabChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    tag: String,
+    badgeText: String? = null,
+) {
+    val fill = if (selected) TangerinePop else CreamPanel
+    val lip = if (selected) TangerineDeep else CreamShadow
+    val textColor = if (selected) CreamHighlight else InkEspresso
+
+    CartoonButton(
+        onClick = onClick,
+        fillColor = fill,
+        shadowColor = lip,
+        cornerRadius = 14.dp,
+        lipHeight = 4.dp,
+        borderWidth = 2.5.dp,
+        contentPaddingHorizontal = 12.dp,
+        modifier = Modifier
+            .height(48.dp)
+            .testTag(tag),
+    ) {
+        Text(
+            text = label,
+            fontFamily = FredokaFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            color = textColor,
+        )
+        if (badgeText != null) {
+            Spacer(Modifier.width(5.dp))
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(SunbeamGold)
+                    .border(2.dp, InkEspresso, CircleShape)
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    text = badgeText,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = InkEspresso,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpgradesContent(
+    upgrades: DroneUpgrades,
+    stats: EffectiveDroneStats,
+    coins: Int,
+    onBuyUpgrade: (UpgradeType) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        UpgradeCard(
+            title = "ARMOUR",
+            subtitle = "Max Hull HP",
+            statText = "${stats.maxHp} HP",
+            level = upgrades.armourLevel,
+            icon = Icons.Rounded.Shield,
+            accent = SageGreen,
+            accentDeep = SageGreenDeep,
+            coins = coins,
+            onBuy = { onBuyUpgrade(UpgradeType.ARMOUR) },
+            modifier = Modifier.weight(1f),
+            tag = "buy_upgrade_armour",
+        )
+        UpgradeCard(
+            title = "FIREPOWER",
+            subtitle = "Bolt Damage",
+            statText = "${stats.boltDamage} DMG",
+            level = upgrades.firepowerLevel,
+            icon = Icons.Rounded.LocalFireDepartment,
+            accent = TangerinePop,
+            accentDeep = TangerineDeep,
+            coins = coins,
+            onBuy = { onBuyUpgrade(UpgradeType.FIREPOWER) },
+            modifier = Modifier.weight(1f),
+            tag = "buy_upgrade_firepower",
+        )
+        UpgradeCard(
+            title = "BOOST",
+            subtitle = "Duration / Cooldown",
+            statText = "${"%.1f".format(stats.boostDuration)}s / ${"%.1f".format(stats.boostCooldown)}s",
+            level = upgrades.boostLevel,
+            icon = Icons.Rounded.Bolt,
+            accent = SkyTeal,
+            accentDeep = SkyTealDeep,
+            coins = coins,
+            onBuy = { onBuyUpgrade(UpgradeType.BOOST) },
+            modifier = Modifier.weight(1f),
+            tag = "buy_upgrade_boost",
+        )
+    }
+}
+
+@Composable
+private fun UpgradeCard(
+    title: String,
+    subtitle: String,
+    statText: String,
+    level: Int,
+    icon: ImageVector,
+    accent: Color,
+    accentDeep: Color,
+    coins: Int,
+    onBuy: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+) {
+    val nextCost = DroneUpgrades.nextCost(level)
+    val canAfford = nextCost != null && coins >= nextCost
+
+    CartoonPanel(
+        fillColor = CreamPanel,
+        shadowColor = CreamShadow,
+        cornerRadius = 20.dp,
+        lipHeight = 6.dp,
+        modifier = modifier.height(250.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(accent)
+                    .border(2.5.dp, InkEspresso, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, null, tint = CreamHighlight, modifier = Modifier.size(26.dp))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(title, fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = InkEspresso)
+                Text(subtitle, fontFamily = FredokaFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = InkEspressoSoft)
+                Spacer(Modifier.height(4.dp))
+                Text(statText, fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = accentDeep)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                for (pip in 1..DroneUpgrades.MAX_LEVEL) {
+                    Box(
+                        modifier = Modifier
+                            .width(24.dp)
+                            .height(10.dp)
+                            .clip(CircleShape)
+                            .background(if (pip <= level) accent else CreamShadow)
+                            .border(2.dp, InkEspresso, CircleShape),
+                    )
+                }
+            }
+            CartoonButton(
+                onClick = onBuy,
+                enabled = canAfford,
+                fillColor = if (nextCost == null) SageGreen else SunbeamGold,
+                shadowColor = if (nextCost == null) SageGreenDeep else SunbeamGoldDeep,
+                cornerRadius = 14.dp,
+                lipHeight = 4.dp,
+                borderWidth = 2.5.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag(tag),
+            ) {
+                if (nextCost == null) {
+                    Text(stringResource(R.string.action_maxed), fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = InkEspresso)
+                } else {
+                    Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("$nextCost", fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = InkEspresso)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkillsContent(
+    pilot: PilotLevelInfo,
+    unlockedIds: Set<String>,
+    onUnlockSkill: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Pilot Level & XP progress bar strip
+        CartoonPanel(
+            fillColor = CreamPanel,
+            shadowColor = CreamShadow,
+            cornerRadius = 14.dp,
+            lipHeight = 4.dp,
+            borderWidth = 2.5.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.pilot_level_fmt, pilot.level),
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                    color = SkyTealDeep,
+                )
+                CartoonProgressBar(
+                    fraction = pilot.fraction,
+                    fillColor = SkyTeal,
+                    height = 11.dp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = stringResource(R.string.pilot_xp_fmt, pilot.xpIntoLevel, pilot.xpForNextLevel),
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = InkEspressoSoft,
+                )
+                CartoonChip(
+                    fillColor = if (pilot.skillPointsAvailable > 0) SunbeamGold else CreamShadow,
+                    shadowColor = if (pilot.skillPointsAvailable > 0) SunbeamGoldDeep else InkEspressoSoft,
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = InkEspresso, modifier = Modifier.size(15.dp))
+                    Text(
+                        text = stringResource(R.string.skill_points_fmt, pilot.skillPointsAvailable),
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = InkEspresso,
+                    )
+                }
+            }
+        }
+
+        // 3 Skill Tree branches side by side
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            for (branch in SkillBranch.entries) {
+                val (accent, accentDeep, icon) = when (branch) {
+                    SkillBranch.STRIKER -> Triple(TangerinePop, TangerineDeep, Icons.Rounded.LocalFireDepartment)
+                    SkillBranch.GUARDIAN -> Triple(SageGreen, SageGreenDeep, Icons.Rounded.Shield)
+                    SkillBranch.ACE -> Triple(SkyTeal, SkyTealDeep, Icons.Rounded.Speed)
+                }
+                val nodes = RpgCatalog.SKILL_TREE.filter { it.branch == branch }.sortedBy { it.tier }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    ) {
+                        Icon(icon, null, tint = accentDeep, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = branch.label.uppercase(),
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = InkEspresso,
+                        )
+                    }
+                    nodes.forEachIndexed { idx, node ->
+                        SkillNodeCard(
+                            node = node,
+                            unlocked = node.id in unlockedIds,
+                            prereqMet = node.prerequisiteId == null || node.prerequisiteId in unlockedIds,
+                            hasSp = pilot.skillPointsAvailable > 0,
+                            accent = accent,
+                            accentDeep = accentDeep,
+                            onUnlock = { onUnlockSkill(node.id) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkillNodeCard(
+    node: SkillNode,
+    unlocked: Boolean,
+    prereqMet: Boolean,
+    hasSp: Boolean,
+    accent: Color,
+    accentDeep: Color,
+    onUnlock: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val canUnlock = !unlocked && prereqMet && hasSp
+    val fill = when {
+        unlocked -> accent.copy(alpha = 0.25f)
+        prereqMet -> CreamPanel
+        else -> CreamShadow.copy(alpha = 0.72f)
+    }
+
+    CartoonPanel(
+        fillColor = fill,
+        shadowColor = if (unlocked) accentDeep else CreamShadow,
+        cornerRadius = 14.dp,
+        lipHeight = 3.dp,
+        borderWidth = 2.2.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "T${node.tier} · ${node.name}",
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = InkEspresso,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = node.effectText,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    color = InkEspressoSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            when {
+                unlocked -> Icon(Icons.Rounded.Check, null, tint = accentDeep, modifier = Modifier.size(22.dp))
+                !prereqMet -> Icon(Icons.Rounded.Lock, null, tint = InkEspressoSoft.copy(alpha = 0.65f), modifier = Modifier.size(18.dp))
+                else -> CartoonButton(
+                    onClick = onUnlock,
+                    enabled = canUnlock,
+                    fillColor = SunbeamGold,
+                    shadowColor = SunbeamGoldDeep,
+                    cornerRadius = 10.dp,
+                    lipHeight = 3.dp,
+                    borderWidth = 2.dp,
+                    contentPaddingHorizontal = 10.dp,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("skill_unlock_${node.id}"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_unlock),
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = InkEspresso,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GearContent(
+    ownedIds: Set<String>,
+    loadout: GearLoadout,
+    stats: EffectiveDroneStats,
+    onEquipGear: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Active total stats summary bar
+        CartoonPanel(
+            fillColor = CreamPanel,
+            shadowColor = CreamShadow,
+            cornerRadius = 14.dp,
+            lipHeight = 3.dp,
+            borderWidth = 2.5.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatPill("HP", "${stats.maxHp}", SageGreenDeep)
+                StatPill("DMG", "${stats.boltDamage}", TangerineDeep)
+                StatPill("BOOST", "${"%.1f".format(stats.boostDuration)}s", SkyTealDeep)
+                StatPill("XP", "${(stats.xpMultiplier * 100).toInt()}%", SunbeamGoldDeep)
+                StatPill("COINS", "${(stats.coinMultiplier * 100).toInt()}%", SunbeamGoldDeep)
+            }
+        }
+
+        // 3 columns: Weapons / Wings / Cores
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            for (slot in GearSlot.entries) {
+                val items = RpgCatalog.gearForSlot(slot)
+                val equippedId = loadout.idFor(slot)
+                val slotIcon = when (slot) {
+                    GearSlot.WEAPON -> Icons.Rounded.LocalFireDepartment
+                    GearSlot.WINGS -> Icons.Rounded.Bolt
+                    GearSlot.CORE -> Icons.Rounded.Memory
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    ) {
+                        Icon(slotIcon, null, tint = InkEspresso, modifier = Modifier.size(17.dp))
+                        Text(
+                            text = slot.label.uppercase(),
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = InkEspresso,
+                        )
+                    }
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(items, key = { it.id }) { item ->
+                            GearItemCard(
+                                item = item,
+                                owned = item.id in ownedIds,
+                                equipped = item.id == equippedId,
+                                onEquip = { onEquipGear(item.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatPill(label: String, value: String, color: Color) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp, color = InkEspressoSoft)
+        Text(value, fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = color)
+    }
+}
+
+@Composable
+private fun GearItemCard(
+    item: GearItem,
+    owned: Boolean,
+    equipped: Boolean,
+    onEquip: () -> Unit,
+) {
+    val rarityColor = when (item.rarity) {
+        GearRarity.COMMON -> CreamShadow
+        GearRarity.RARE -> SkyTeal
+        GearRarity.EPIC -> BerryCoral
+    }
+    val rarityDeep = when (item.rarity) {
+        GearRarity.COMMON -> InkEspressoSoft
+        GearRarity.RARE -> SkyTealDeep
+        GearRarity.EPIC -> BerryCoralDeep
+    }
+
+    CartoonPanel(
+        fillColor = if (equipped) SageGreen.copy(alpha = 0.25f) else if (owned) CreamPanel else CreamShadow.copy(alpha = 0.6f),
+        shadowColor = if (equipped) SageGreenDeep else rarityDeep,
+        cornerRadius = 13.dp,
+        lipHeight = 3.dp,
+        borderWidth = 2.2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("gear_card_${item.id}"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(rarityColor)
+                            .border(1.5.dp, InkEspresso, CircleShape)
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    ) {
+                        Text(
+                            text = item.rarity.label.uppercase(),
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 8.sp,
+                            color = if (item.rarity == GearRarity.COMMON) InkEspresso else CreamHighlight,
+                        )
+                    }
+                    Text(
+                        text = item.name,
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = InkEspresso,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = item.statLine,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    color = InkEspressoSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+            when {
+                equipped -> Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SageGreen)
+                        .border(2.dp, InkEspresso, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    Icon(Icons.Rounded.Check, null, tint = InkEspresso, modifier = Modifier.size(16.dp))
+                }
+                owned -> CartoonButton(
+                    onClick = onEquip,
+                    fillColor = SkyTeal,
+                    shadowColor = SkyTealDeep,
+                    cornerRadius = 10.dp,
+                    lipHeight = 3.dp,
+                    borderWidth = 2.dp,
+                    contentPaddingHorizontal = 8.dp,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("gear_equip_${item.id}"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_equip),
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = CreamHighlight,
+                    )
+                }
+                else -> Icon(Icons.Rounded.Lock, null, tint = InkEspressoSoft.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkinsContent(
+    ownedIds: Set<String>,
+    selectedId: String,
+    coins: Int,
+    onBuyOrEquip: (String) -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 180.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 8.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(DroneSkinCatalog.ALL_SKINS, key = { it.id }) { skin ->
+            SkinCard(
+                skin = skin,
+                owned = skin.id in ownedIds,
+                equipped = skin.id == selectedId,
+                coins = coins,
+                onAction = { onBuyOrEquip(skin.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SkinCard(
+    skin: DroneSkin,
+    owned: Boolean,
+    equipped: Boolean,
+    coins: Int,
+    onAction: () -> Unit,
+) {
+    val canBuy = owned || coins >= skin.costCoins
+    CartoonPanel(
+        fillColor = if (equipped) SageGreen.copy(alpha = 0.25f) else CreamPanel,
+        shadowColor = if (equipped) SageGreenDeep else CreamShadow,
+        cornerRadius = 16.dp,
+        lipHeight = 4.dp,
+        modifier = Modifier
+            .height(126.dp)
+            .testTag("skin_card_${skin.id}"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(skin.podColor)
+                        .border(2.5.dp, InkEspresso, CircleShape),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(11.dp)
+                            .clip(CircleShape)
+                            .background(skin.laserColor)
+                            .border(1.5.dp, InkEspresso, CircleShape)
+                            .align(Alignment.Center),
+                    )
+                }
+                Column {
+                    Text(skin.name, fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = InkEspresso)
+                    Text(skin.tagline, fontFamily = FredokaFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = InkEspressoSoft, maxLines = 1)
+                }
+            }
+
+            CartoonButton(
+                onClick = onAction,
+                enabled = !equipped && canBuy,
+                fillColor = when {
+                    equipped -> SageGreen
+                    owned -> SkyTeal
+                    else -> SunbeamGold
+                },
+                shadowColor = when {
+                    equipped -> SageGreenDeep
+                    owned -> SkyTealDeep
+                    else -> SunbeamGoldDeep
+                },
+                cornerRadius = 12.dp,
+                lipHeight = 3.dp,
+                borderWidth = 2.2.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("skin_button_${skin.id}"),
+            ) {
+                when {
+                    equipped -> {
+                        Icon(Icons.Rounded.Check, null, tint = InkEspresso, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.action_equipped), fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = InkEspresso)
+                    }
+                    owned -> Text(stringResource(R.string.action_equip), fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = CreamHighlight)
+                    else -> {
+                        Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("${skin.costCoins}", fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = InkEspresso)
+                    }
+                }
+            }
+        }
+    }
+}

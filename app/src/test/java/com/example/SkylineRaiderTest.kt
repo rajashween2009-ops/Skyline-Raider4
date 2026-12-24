@@ -1,0 +1,449 @@
+package com.example
+
+import com.example.game.assets.DroneSkinCatalog
+import com.example.game.assets.WorldId
+import com.example.game.data.DroneUpgrades
+import com.example.game.data.GameSettings
+import com.example.game.data.LevelCatalog
+import com.example.game.data.LevelProgressStore
+import com.example.game.data.ProgressStorage
+import com.example.game.data.UpgradeType
+import com.example.game.engine.GameEngine
+import com.example.game.model.GamePhase
+import com.example.game.model.TutorialStep
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+private class InMemoryProgressStorage : ProgressStorage {
+    private val ints = mutableMapOf<String, Int>()
+    private val bools = mutableMapOf<String, Boolean>()
+    private val floats = mutableMapOf<String, Float>()
+    private val strings = mutableMapOf<String, String>()
+
+    override fun getInt(key: String, defaultValue: Int): Int = ints[key] ?: defaultValue
+    override fun putInt(key: String, value: Int) { ints[key] = value }
+    override fun getBoolean(key: String, defaultValue: Boolean): Boolean = bools[key] ?: defaultValue
+    override fun putBoolean(key: String, value: Boolean) { bools[key] = value }
+    override fun getFloat(key: String, defaultValue: Float): Float = floats[key] ?: defaultValue
+    override fun putFloat(key: String, value: Float) { floats[key] = value }
+    override fun getString(key: String, defaultValue: String): String = strings[key] ?: defaultValue
+    override fun putString(key: String, value: String) { strings[key] = value }
+}
+
+class SkylineRaiderTest {
+
+    @Test
+    fun `catalog defines 30 levels across 3 worlds with breathers and bosses`() {
+        assertEquals(30, LevelCatalog.TOTAL_LEVELS)
+        assertEquals(10, LevelCatalog.levelsForWorld(WorldId.DESERT_CANYON).size)
+        assertEquals(10, LevelCatalog.levelsForWorld(WorldId.NEON_CITY).size)
+        assertEquals(10, LevelCatalog.levelsForWorld(WorldId.SNOWY_MOUNTAINS).size)
+
+        for (world in WorldId.entries) {
+            val levels = LevelCatalog.levelsForWorld(world)
+            assertFalse(levels[0].enableMovingObstacles)
+            assertTrue(levels[2].enableMovingObstacles)
+            assertTrue(levels[4].isBreather)
+            assertTrue(levels[5].enableTurrets)
+            assertTrue(levels[7].enableInterceptors)
+            assertTrue(levels[9].hasMiniBoss)
+            assertTrue(levels[9].bossName.isNotBlank())
+        }
+    }
+
+    @Test
+    fun `worlds unlock with stars and level progression saves accurately`() {
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        assertTrue(store.isWorldUnlocked(WorldId.DESERT_CANYON))
+        assertFalse(store.isWorldUnlocked(WorldId.NEON_CITY))
+        assertFalse(store.isWorldUnlocked(WorldId.SNOWY_MOUNTAINS))
+        assertTrue(store.isLevelUnlocked(1))
+        assertFalse(store.isLevelUnlocked(2))
+
+        // Earn 12 stars in Desert Canyon -> unlocks Neon City
+        for (lvl in 1..4) {
+            val reward = store.recordLevelCompletion(lvl, starsEarned = 3, score = 5000)
+            assertEquals(3, reward.newlyEarnedStars)
+            assertEquals(3 * LevelProgressStore.COINS_PER_NEW_STAR + LevelProgressStore.COMPLETION_BASE_COINS, reward.coinsFromStars)
+        }
+        assertEquals(12, store.getTotalStars())
+        assertTrue(store.isWorldUnlocked(WorldId.NEON_CITY))
+        assertTrue(store.isLevelUnlocked(11))
+        assertFalse(store.isWorldUnlocked(WorldId.SNOWY_MOUNTAINS))
+
+        // Replaying level 1 with fewer stars does not downgrade stars or double-pay star coins
+        val replay = store.recordLevelCompletion(1, starsEarned = 2, score = 100)
+        assertEquals(3, store.getBestStars(1))
+        assertEquals(5000, store.getBestScore(1))
+        assertEquals(0, replay.newlyEarnedStars)
+        assertEquals(LevelProgressStore.COMPLETION_BASE_COINS, replay.coinsFromStars)
+    }
+
+    @Test
+    fun `three star evaluation awards correct stars`() {
+        assertEquals(1, GameEngine.evaluateStars(hp = 40, maxHp = 100, score = 100, targetScore = 2000).starsEarned)
+        assertEquals(2, GameEngine.evaluateStars(hp = 70, maxHp = 100, score = 100, targetScore = 2000).starsEarned)
+        assertEquals(2, GameEngine.evaluateStars(hp = 40, maxHp = 100, score = 2500, targetScore = 2000).starsEarned)
+        assertEquals(3, GameEngine.evaluateStars(hp = 80, maxHp = 100, score = 2500, targetScore = 2000).starsEarned)
+    }
+
+    @Test
+    fun `upgrades scale up 5 levels with rising cost and apply to GameEngine`() {
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        assertFalse(store.buyUpgrade(UpgradeType.ARMOUR)) // 0 coins
+
+        store.addCoins(2000)
+        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 2 (-100)
+        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 3 (-220)
+        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 4 (-400)
+        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 5 (-650)
+        assertFalse(store.buyUpgrade(UpgradeType.ARMOUR)) // maxed!
+        assertNull(DroneUpgrades.nextCost(5))
+        assertEquals(2000 - (100 + 220 + 400 + 650), store.getCoins())
+
+        val upgrades = store.getUpgrades()
+        assertEquals(5, upgrades.armourLevel)
+        assertEquals(200, upgrades.maxHp)
+
+        val engine = GameEngine()
+        engine.startLevelConfig(LevelCatalog.getLevel(1), upgrades)
+        assertEquals(200, engine.player.maxHp)
+        assertEquals(200, engine.player.hp)
+    }
+
+    @Test
+    fun `six drone skins purchase and equip cleanly`() {
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        assertEquals(6, DroneSkinCatalog.ALL_SKINS.size)
+        assertEquals("vanguard", store.getSelectedSkinId())
+        assertFalse(store.buyOrEquipSkin("solar_viper")) // insufficient coins
+
+        store.addCoins(500)
+        assertTrue(store.buyOrEquipSkin("solar_viper"))
+        assertEquals("solar_viper", store.getSelectedSkinId())
+        assertEquals(250, store.getCoins())
+
+        // Re-equipping owned skin does not charge again
+        assertTrue(store.buyOrEquipSkin("vanguard"))
+        assertTrue(store.buyOrEquipSkin("solar_viper"))
+        assertEquals(250, store.getCoins())
+    }
+
+    @Test
+    fun `daily challenge is deterministic per date and awards reward once per day`() {
+        val day1A = LevelCatalog.buildDailyChallenge(20261224)
+        val day1B = LevelCatalog.buildDailyChallenge(20261224)
+        assertEquals(day1A, day1B)
+        assertTrue(day1A.isDailyChallenge)
+
+        val day2 = LevelCatalog.buildDailyChallenge(20261225)
+        assertNotEquals(day1A.title to day1A.world to day1A.targetScore, day2.title to day2.world to day2.targetScore)
+
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        assertEquals(250, store.claimDailyChallenge(20261224))
+        assertTrue(store.isDailyCompletedToday(20261224))
+        assertEquals(0, store.claimDailyChallenge(20261224)) // already claimed today
+        assertFalse(store.isDailyCompletedToday(20261225))
+        assertEquals(250, store.claimDailyChallenge(20261225))
+        assertEquals(500, store.getCoins())
+    }
+
+    @Test
+    fun `settings persist and clamp steering sensitivity`() {
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        store.saveSettings(GameSettings(sfxEnabled = false, musicEnabled = false, vibrationEnabled = false, steeringSensitivity = 9.0f))
+        val loaded = store.getSettings()
+        assertFalse(loaded.sfxEnabled)
+        assertFalse(loaded.musicEnabled)
+        assertFalse(loaded.vibrationEnabled)
+        assertEquals(2.2f, loaded.steeringSensitivity, 0.001f)
+    }
+
+    @Test
+    fun `boost widens FOV, enforces cooldown, pause freezes time, and tutorial advances`() {
+        val engine = GameEngine()
+        val baseFov = engine.fovFactor
+        assertTrue(engine.triggerBoost())
+        repeat(15) { engine.step(0.03f) }
+        assertTrue(engine.fovFactor < baseFov)
+        assertFalse(engine.triggerBoost()) // cooldown active
+
+        val timeBeforePause = engine.elapsedSeconds
+        engine.setPaused(true)
+        engine.step(0.05f)
+        assertEquals(timeBeforePause, engine.elapsedSeconds, 0.0001f)
+
+        // Interactive tutorial steps
+        engine.startLevelConfig(LevelCatalog.buildTutorialLevel())
+        assertEquals(TutorialStep.STEER, engine.tutorialStep)
+        engine.applyDragDelta(0.25f, 0f)
+        assertEquals(TutorialStep.SHOOT, engine.tutorialStep)
+        assertTrue(engine.enemies.isNotEmpty())
+        engine.enemies.first().hp = 1
+        // Aim squarely and let auto-fire destroy it
+        val target = engine.enemies.first()
+        target.x = 0f; target.y = 1.2f; target.z = 22f
+        engine.player.aimX = 0f; engine.player.aimY = 0f
+        engine.player.targetAimX = 0f; engine.player.targetAimY = 0f
+        repeat(25) { engine.step(0.03f) }
+        assertEquals(TutorialStep.BOOST, engine.tutorialStep)
+        assertTrue(engine.triggerBoost())
+        assertEquals(TutorialStep.COMPLETE, engine.tutorialStep)
+        assertEquals(GamePhase.VICTORY, engine.phase)
+    }
+
+    @Test
+    fun `object pools have fixed capacity and zero unbounded allocation`() {
+        val engine = GameEngine()
+        assertEquals(GameEngine.MAX_PROJECTILES, engine.projectilePool.size)
+        assertEquals(GameEngine.MAX_PARTICLES, engine.particlePool.size)
+        assertEquals(GameEngine.MAX_POPUPS, engine.popupPool.size)
+        assertEquals(GameEngine.MAX_FLYING_COINS, engine.flyingCoinPool.size)
+        repeat(600) { engine.step(1f / 60f) }
+        assertEquals(GameEngine.MAX_PROJECTILES, engine.projectilePool.size)
+        assertEquals(GameEngine.MAX_PARTICLES, engine.particlePool.size)
+        assertEquals(GameEngine.MAX_FLYING_COINS, engine.flyingCoinPool.size)
+    }
+
+    @Test
+    fun `destroying an enemy spawns flying coins that pulse the coin counter on arrival`() {
+        val engine = GameEngine()
+        engine.startLevelConfig(LevelCatalog.getLevel(1))
+        repeat(20) { engine.step(0.05f) }
+        assertTrue(engine.enemies.isNotEmpty())
+        val target = engine.enemies.first()
+        target.x = 0f; target.y = 1.2f; target.z = 22f; target.hp = 1
+        engine.player.aimX = 0f; engine.player.aimY = 0f
+        engine.player.targetAimX = 0f; engine.player.targetAimY = 0f
+
+        var sawActiveCoin = false
+        var sawPulse = false
+        repeat(60) {
+            engine.step(0.03f)
+            if (engine.flyingCoinPool.any { it.active }) sawActiveCoin = true
+            if (engine.coinCounterPulse > 0.1f) sawPulse = true
+        }
+        assertTrue(sawActiveCoin)
+        assertTrue(sawPulse)
+    }
+
+    @Test
+    fun `third-person drone drifts, banks, boosts forward, leaves trail, and chase camera lags`() {
+        val engine = GameEngine()
+        engine.startLevelConfig(LevelCatalog.getLevel(1))
+        val startCamY = engine.player.camY
+        val startDroneY = engine.player.droneY
+        assertTrue("Chase camera must sit above drone", startCamY > startDroneY)
+
+        // Drag sharply right -> drone moves right, banks, and camera lags behind proportionally
+        engine.applyDragDelta(0.45f, 0f)
+        repeat(8) { engine.step(0.025f) }
+        assertTrue("Drone should move right on drag", engine.player.droneX > 1.5f)
+        assertTrue("Drone should bank into right turn", kotlin.math.abs(engine.player.droneBankRad) > 0.08f)
+        assertTrue("Chase camera should lag behind droneX", engine.player.camX < engine.player.droneX)
+        assertTrue("Thruster trail should record active samples", engine.trailSamples.any { it.active })
+
+        // Boost surges the drone forward in Z space
+        val preBoostZ = engine.player.droneZ
+        assertTrue(engine.triggerBoost())
+        repeat(15) { engine.step(0.025f) }
+        assertTrue("Boost should surge drone forward", engine.player.droneZ > preBoostZ + 0.5f)
+    }
+
+    @Test
+    fun `enemies perform overtaking, circling, and retreating paths`() {
+        val engine = GameEngine()
+        engine.startLevelConfig(LevelCatalog.getLevel(8)) // Interceptors enabled
+
+        val overtaker = com.example.game.model.EnemyUnit(
+            id = 9001,
+            kind = com.example.game.model.EnemyKind.INTERCEPTOR,
+            pattern = com.example.game.model.MovePattern.OVERTAKE,
+            x = -4.2f,
+            y = 1.0f,
+            z = 2.0f,
+            anchorX = -2.2f,
+            anchorY = 1.2f,
+            hoverZ = 24f,
+            bobPhase = 0f,
+            weaveSpeed = 2f,
+            weaveAmpX = 3f,
+            weaveAmpY = 1.5f,
+            hp = 40,
+            maxHp = 40,
+            stayDuration = 2.5f,
+            flightState = com.example.game.model.EnemyFlightState.OVERTAKING,
+        )
+        engine.enemies.add(overtaker)
+
+        repeat(45) { engine.step(0.03f) }
+        assertTrue("Overtaker should zoom ahead of player drone", overtaker.z > engine.player.droneZ + 4f)
+
+        // Force circling and retreating checks
+        val circler = com.example.game.model.EnemyUnit(
+            id = 9002,
+            kind = com.example.game.model.EnemyKind.SCOUT,
+            pattern = com.example.game.model.MovePattern.CIRCLE,
+            x = 2.0f,
+            y = 1.5f,
+            z = 25f,
+            anchorX = 0f,
+            anchorY = 1.5f,
+            hoverZ = 25f,
+            bobPhase = 0f,
+            weaveSpeed = 2f,
+            weaveAmpX = 4f,
+            weaveAmpY = 1.5f,
+            hp = 35,
+            maxHp = 35,
+            stayDuration = 0.6f,
+            flightState = com.example.game.model.EnemyFlightState.CIRCLING,
+        )
+        engine.enemies.add(circler)
+        val initialX = circler.x
+        repeat(15) { engine.step(0.03f) }
+        assertNotEquals(initialX, circler.x)
+
+        // Wait past stayDuration so circler transitions into RETREATING
+        repeat(30) { engine.step(0.03f) }
+        assertTrue("Circler should eventually retreat", circler.isRetreating || circler !in engine.enemies)
+    }
+
+    @Test
+    fun `rpg xp, level ups, skill prerequisites, gear salvage, effective stats, and story briefings work`() {
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        assertEquals(1, store.getPilotLevelInfo().level)
+        assertEquals(0, store.getPilotLevelInfo().skillPointsAvailable)
+
+        // Grant enough XP to reach level 3 (Lv1->2 needs 200, Lv2->3 needs 340)
+        val gain = store.addXp(560)
+        assertTrue(gain.leveledUp)
+        assertEquals(3, gain.info.level)
+        assertEquals(2, gain.info.skillPointsAvailable)
+
+        // Cannot unlock tier-2 skill before tier-1 prerequisite
+        assertFalse(store.unlockSkill("striker_core"))
+        assertTrue(store.unlockSkill("striker_rapid"))
+        assertTrue(store.unlockSkill("striker_core"))
+        assertEquals(0, store.getPilotLevelInfo().skillPointsAvailable)
+
+        // Granting new gear owns it; granting duplicate converts to salvage coins
+        val firstDrop = store.grantGear("wpn_rail")!!
+        assertFalse(firstDrop.wasDuplicate)
+        assertTrue("wpn_rail" in store.getOwnedGearIds())
+        assertTrue(store.equipGear("wpn_rail"))
+        assertEquals("wpn_rail", store.getEquippedLoadout().weaponId)
+
+        val coinsBefore = store.getCoins()
+        val dupDrop = store.grantGear("wpn_rail")!!
+        assertTrue(dupDrop.wasDuplicate)
+        assertTrue(dupDrop.salvageCoins > 0)
+        assertEquals(coinsBefore + dupDrop.salvageCoins, store.getCoins())
+
+        // Combined effective stats include upgrades + skills + gear
+        val combined = store.snapshot().effectiveStats
+        val baseUpgrades = store.getUpgrades()
+        assertTrue("Damage should reflect Rail Lance + Overcharge skill", combined.boltDamage > baseUpgrades.boltDamage + 7)
+        assertTrue("Fire interval should be faster with Rapid Bolts + Rail Lance", combined.fireIntervalScale < 0.85f)
+
+        // Every level 1..30 has a story briefing
+        for (lvl in 1..30) {
+            val brief = com.example.game.data.RpgCatalog.storyBriefingFor(lvl)
+            assertEquals(lvl, brief.levelNumber)
+            assertTrue(brief.chapterTitle.isNotBlank())
+            assertTrue(brief.brief.isNotBlank())
+            assertTrue(brief.bonusXp > 0)
+        }
+    }
+
+    @Test
+    fun `buildings recycle in-place past fog horizon with 9 types and no identical neighbors`() {
+        val engine = GameEngine()
+        engine.startLevelConfig(LevelCatalog.getLevel(1))
+        val expectedCount = GameEngine.PROPS_PER_SIDE * 2
+        assertEquals(expectedCount, engine.canyonProps.size)
+
+        // Capture object identity of every pooled building
+        val originalRefs = engine.canyonProps.toList()
+        val left = engine.canyonProps.filter { it.side < 0 }.sortedBy { it.z }
+        val right = engine.canyonProps.filter { it.side > 0 }.sortedBy { it.z }
+
+        // Farthest buildings start beyond the horizon fog spawn distance
+        assertTrue("Left buildings should extend far toward horizon", left.last().z >= GameEngine.PROP_FAR_SPAWN_Z)
+        assertTrue("Right buildings should extend far toward horizon", right.last().z >= GameEngine.PROP_FAR_SPAWN_Z)
+
+        // No identical adjacent building types or colors on either side
+        for (i in 1 until left.size) {
+            assertNotEquals("Adjacent left buildings must differ in type", left[i - 1].variant, left[i].variant)
+            assertNotEquals("Adjacent left buildings must differ in color", left[i - 1].colorIndex, left[i].colorIndex)
+        }
+        for (i in 1 until right.size) {
+            assertNotEquals("Adjacent right buildings must differ in type", right[i - 1].variant, right[i].variant)
+            assertNotEquals("Adjacent right buildings must differ in color", right[i - 1].colorIndex, right[i].colorIndex)
+        }
+
+        // Advance simulation long enough to recycle many buildings; verify zero new allocations (same object refs) and variety
+        val seenTypes = mutableSetOf<Int>()
+        seenTypes.addAll(engine.canyonProps.map { it.variant })
+        repeat(400) {
+            engine.step(0.03f)
+            seenTypes.addAll(engine.canyonProps.map { it.variant })
+        }
+        assertEquals(expectedCount, engine.canyonProps.size)
+        for (i in originalRefs.indices) {
+            assertTrue("Building pool must reuse objects in-place", originalRefs[i] === engine.canyonProps[i])
+        }
+        assertTrue("Expected at least 8 distinct building types across flight", seenTypes.size >= 8)
+    }
+
+    @Test
+    fun `building and moving obstacle collisions match visible shapes`() {
+        val engine = GameEngine()
+        engine.startLevelConfig(LevelCatalog.getLevel(3))
+
+        // Position a close building directly colliding with the player drone
+        val b = engine.canyonProps.first { it.side > 0 }
+        b.variant = 0
+        b.width = 5f
+        b.height = 10f
+        b.depth = 5f
+        b.x = 2.5f // minX = 0f, maxX = 5f
+        b.yBase = -4.2f
+        b.z = engine.player.droneZ - 1f
+        b.hitCooldown = 0f
+        engine.player.droneX = 0.2f
+        engine.player.droneY = 0.65f
+        val hpBeforeBuildingHit = engine.player.hp
+        engine.step(0.016f)
+        assertTrue("Hitting visible building bounds should damage drone", engine.player.hp < hpBeforeBuildingHit)
+
+        // Reset grace & verify MovingObstacle uses its visible halfDepth
+        engine.startLevelConfig(LevelCatalog.getLevel(3))
+        val ob = com.example.game.model.MovingObstacle(
+            id = 8888,
+            x = 0f,
+            y = engine.player.droneY,
+            z = engine.player.droneZ + 4.5f, // outside halfDepth (1.25) + drone margin (0.55)
+            baseX = 0f,
+            baseY = engine.player.droneY,
+            halfWidth = 2f,
+            halfHeight = 1.5f,
+            moveAmp = 0f,
+            moveSpeed = 0f,
+            phase = 0f,
+            isVertical = false,
+            halfDepth = 1.25f,
+        )
+        engine.obstacles.add(ob)
+        val hpBeforeSafePass = engine.player.hp
+        engine.step(0.016f)
+        assertEquals("Outside visible obstacle depth should not hit yet", hpBeforeSafePass, engine.player.hp)
+        ob.z = engine.player.droneZ
+        engine.step(0.016f)
+        assertTrue("Inside visible obstacle box should damage drone", engine.player.hp < hpBeforeSafePass)
+    }
+}
