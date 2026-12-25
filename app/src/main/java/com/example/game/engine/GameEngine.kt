@@ -135,6 +135,21 @@ class GameEngine(
     var bossesDefeatedRun: Int = 0
         private set
 
+    var critHitsRun: Int = 0
+        private set
+
+    var bossIntroTimer: Float = 0f
+        private set
+
+    var bossIntroName: String = ""
+        private set
+
+    var slowMoTimer: Float = 0f
+        private set
+
+    var todPhase: Float = 0.25f
+        private set
+
     val endlessWave: Int
         get() = if (levelConfig.isEndless) 1 + (elapsedSeconds / 30f).toInt() else 1
 
@@ -283,6 +298,10 @@ class GameEngine(
         player.empWaveTimer = 0f
         player.lastHitDirX = 0f
         player.hitDirFlash = 0f
+        player.rollTimer = 0f
+        player.rollCooldownTimer = 0f
+        player.rollDirection = 1f
+        player.rollSpinRad = 0f
 
         enemies.clear()
         obstacles.clear()
@@ -319,6 +338,11 @@ class GameEngine(
         comboTimer = 0f
         bestComboRun = 1
         bossesDefeatedRun = 0
+        critHitsRun = 0
+        bossIntroTimer = 0f
+        bossIntroName = ""
+        slowMoTimer = 0f
+        todPhase = 0.16f
         shakeIntensity = 0f
         shakeOffsetX = 0f
         shakeOffsetY = 0f
@@ -415,14 +439,48 @@ class GameEngine(
         return true
     }
 
+    fun triggerBarrelRoll(): Boolean {
+        if (phase != GamePhase.PLAYING || isPaused || !player.canRoll) return false
+        val dir = if (abs(player.droneVx) > 0.6f) {
+            if (player.droneVx >= 0f) 1f else -1f
+        } else if (player.droneX > 4.2f) {
+            -1f
+        } else if (player.droneX < -4.2f) {
+            1f
+        } else {
+            1f
+        }
+        player.rollDirection = dir
+        player.rollTimer = ROLL_DURATION
+        player.rollCooldownTimer = ROLL_COOLDOWN
+        player.damageGraceTimer = max(player.damageGraceTimer, ROLL_IFRAMES)
+        player.droneVx += dir * 13.5f
+        player.targetAimX = (player.targetAimX + dir * 0.12f).coerceIn(-PlayerState.AIM_LIMIT_X, PlayerState.AIM_LIMIT_X)
+        shakeIntensity = min(1f, shakeIntensity + 0.30f)
+        spawnHitSparks(player.droneX, player.droneY, player.droneZ, 10)
+        spawnScorePopup(player.droneX, player.droneY + 1.25f, player.droneZ + 2f, "ROLL!", isComboBoost = true)
+        audioCues.add(AudioCue.BARREL_ROLL)
+        hapticCues.add(HapticCue.BOOST)
+        return true
+    }
+
     fun step(rawDt: Float) {
-        val dt = rawDt.coerceIn(0f, MAX_DT)
-        if (dt <= 0f || isPaused) return
+        val clampedDt = rawDt.coerceIn(0f, MAX_DT)
+        if (clampedDt <= 0f || isPaused) return
+
+        // Real-time timers for cinematic overlays
+        bossIntroTimer = max(0f, bossIntroTimer - clampedDt)
+        val dt = if (slowMoTimer > 0f) {
+            slowMoTimer = max(0f, slowMoTimer - clampedDt)
+            clampedDt * 0.38f
+        } else {
+            clampedDt
+        }
 
         // Brief tactile hit-stop freeze on big kills / EMP blasts while keeping screen shake alive
         if (hitStopTimer > 0f) {
-            hitStopTimer = max(0f, hitStopTimer - dt)
-            updateScreenShake(dt)
+            hitStopTimer = max(0f, hitStopTimer - clampedDt)
+            updateScreenShake(clampedDt)
             return
         }
 
@@ -445,6 +503,15 @@ class GameEngine(
         player.rapidFireTimer = max(0f, player.rapidFireTimer - dt)
         player.coinMagnetTimer = max(0f, player.coinMagnetTimer - dt)
         player.damageGraceTimer = max(0f, player.damageGraceTimer - dt)
+        player.rollCooldownTimer = max(0f, player.rollCooldownTimer - dt)
+        if (player.rollTimer > 0f) {
+            player.rollTimer = max(0f, player.rollTimer - dt)
+            val rollProg = 1f - (player.rollTimer / ROLL_DURATION)
+            player.rollSpinRad = rollProg * (2f * kotlin.math.PI.toFloat()) * player.rollDirection
+            if (player.rollTimer <= 0f) player.rollSpinRad = 0f
+        } else {
+            player.rollSpinRad = 0f
+        }
         player.muzzleFlashLeft = max(0f, player.muzzleFlashLeft - dt * 11f)
         player.muzzleFlashRight = max(0f, player.muzzleFlashRight - dt * 11f)
         hitMarkerFlash = max(0f, hitMarkerFlash - dt * 6f)
@@ -455,6 +522,11 @@ class GameEngine(
         }
 
         elapsedSeconds += dt
+        todPhase = if (levelConfig.isEndless || levelConfig.isBossRush) {
+            (0.18f + elapsedSeconds * 0.014f) % 1f
+        } else {
+            (0.12f + progress * 0.80f).coerceIn(0f, 1f)
+        }
         player.specialCharge = (player.specialCharge + dt * 0.032f).coerceIn(0f, 1f)
 
         // Nano Repair skill: steady gentle hull recovery while flying
@@ -542,6 +614,9 @@ class GameEngine(
             isDailyChallenge = levelConfig.isDailyChallenge,
             isEndless = levelConfig.isEndless,
             endlessWave = endlessWave,
+            isAceMode = levelConfig.isAceMode,
+            isBossRush = levelConfig.isBossRush,
+            bossRushStage = levelConfig.bossRushStage,
             tutorialStep = tutorialStep,
             hp = player.hp,
             maxHp = player.maxHp,
@@ -564,6 +639,17 @@ class GameEngine(
             } else {
                 0
             },
+            isRolling = player.isRolling,
+            rollReadyFraction = when {
+                player.isRolling -> 1f
+                player.rollCooldownTimer > 0f -> (1f - player.rollCooldownTimer / ROLL_COOLDOWN).coerceIn(0f, 1f)
+                else -> 1f
+            },
+            rollCooldownSeconds = if (player.rollCooldownTimer > 0f && !player.isRolling) {
+                ceil(player.rollCooldownTimer).toInt()
+            } else {
+                0
+            },
             specialChargeFraction = player.specialCharge.coerceIn(0f, 1f),
             shieldSeconds = ceil(player.shieldTimer).toInt(),
             rapidFireSeconds = ceil(player.rapidFireTimer).toInt(),
@@ -573,6 +659,11 @@ class GameEngine(
             bossName = levelConfig.bossName,
             bossHpFraction = if (boss != null) (boss.hp.toFloat() / boss.maxHp.toFloat()).coerceIn(0f, 1f) else 0f,
             hasActiveBoss = boss != null,
+            bossIntroTimer = bossIntroTimer,
+            bossIntroName = bossIntroName,
+            slowMoActive = slowMoTimer > 0f,
+            critHitsRun = critHitsRun,
+            todPhase = todPhase,
             starResult = starResult,
         )
     }
@@ -708,6 +799,10 @@ class GameEngine(
                 spawnMiniBoss()
                 nextEndlessBossSec = elapsedSeconds + 60f
             }
+        } else if (levelConfig.isBossRush && !bossSpawned && elapsedSeconds >= 0.85f) {
+            spawnMiniBoss()
+            bossSpawned = true
+            spawnTimer = 7.5f
         } else if (levelConfig.hasMiniBoss && !bossSpawned && elapsedSeconds >= levelConfig.durationSeconds * 0.48f) {
             spawnMiniBoss()
             bossSpawned = true
@@ -775,10 +870,18 @@ class GameEngine(
             else -> if (rng.nextFloat() < 0.5f) 2 else 3
         }
         val spread = if (count == 1) 0f else if (count == 2) 4.8f else 6.4f
-        val hpScale = if (levelConfig.isDailyChallenge) {
+        val aceHpScale = if (levelConfig.isAceMode) ACE_HP_MULTIPLIER else 1f
+        val aceFireScale = if (levelConfig.isAceMode) ACE_FIRE_CADENCE_SCALE else 1f
+        val hpScale = (if (levelConfig.isDailyChallenge) {
             2.05f
         } else {
             (1f + levelConfig.world.index * 0.45f) * (1f + (levelConfig.worldLevelNumber - 1).coerceAtLeast(0) * 0.14f)
+        }) * aceHpScale
+
+        // Every 3rd wave spawns a coordinated tactical squad formation
+        val isSquadFormation = !bossSpawned && !levelConfig.isBreather && !levelConfig.isTutorial && waveIndex % 3 == 0 && count >= 2
+        if (isSquadFormation) {
+            spawnScorePopup(0f, 3.2f, 34f, if (waveIndex % 6 == 0) "PINCER SQUAD!" else "V-FORMATION!", isComboBoost = true)
         }
 
         for (i in 0 until count) {
@@ -801,7 +904,7 @@ class GameEngine(
                             x = turretSideX, y = -2.55f, z = 92f + i * 8f, anchorX = turretSideX, anchorY = -2.55f,
                             hoverZ = 34f, bobPhase = 0f, weaveSpeed = 0f, weaveAmpX = 0f, weaveAmpY = 0f,
                             hp = hp, maxHp = hp,
-                            fireCooldown = (1.55f + rng.nextFloat() * 0.85f) * levelConfig.enemyFireCooldownScale,
+                            fireCooldown = (1.55f + rng.nextFloat() * 0.85f) * levelConfig.enemyFireCooldownScale * aceFireScale,
                             stayDuration = 12f, radius = 1.75f, baseScore = 280, coinReward = 22, damageOnCrash = 24,
                         )
                     )
@@ -823,7 +926,7 @@ class GameEngine(
                             hoverZ = 18f + rng.nextFloat() * 10f, bobPhase = rng.nextFloat() * 6.283f,
                             weaveSpeed = 2.45f + rng.nextFloat() * 1.0f, weaveAmpX = 3.5f + rng.nextFloat() * 1.6f,
                             weaveAmpY = 1.45f + rng.nextFloat() * 0.7f, hp = hp, maxHp = hp,
-                            fireCooldown = (1.15f + rng.nextFloat() * 0.75f) * levelConfig.enemyFireCooldownScale,
+                            fireCooldown = (1.15f + rng.nextFloat() * 0.75f) * levelConfig.enemyFireCooldownScale * aceFireScale,
                             stayDuration = 8.4f + rng.nextFloat() * 2.4f,
                             flightState = if (isOvertaker) EnemyFlightState.OVERTAKING else EnemyFlightState.APPROACHING,
                             retreatDirX = flankSign,
@@ -858,7 +961,7 @@ class GameEngine(
                             hoverZ = 20f + rng.nextFloat() * 14f, bobPhase = rng.nextFloat() * 6.283f,
                             weaveSpeed = 1.55f + rng.nextFloat() * 0.85f, weaveAmpX = 1.9f + rng.nextFloat() * 1.6f,
                             weaveAmpY = 0.7f + rng.nextFloat() * 0.7f, hp = hp, maxHp = hp,
-                            fireCooldown = (1.65f + rng.nextFloat() * 1.1f) * levelConfig.enemyFireCooldownScale,
+                            fireCooldown = (1.65f + rng.nextFloat() * 1.1f) * levelConfig.enemyFireCooldownScale * aceFireScale,
                             stayDuration = 10.5f + rng.nextFloat() * 3.0f,
                             flightState = if (isOvertaker) EnemyFlightState.OVERTAKING else EnemyFlightState.APPROACHING,
                             retreatDirX = flankSign,
@@ -875,20 +978,30 @@ class GameEngine(
     }
 
     private fun spawnMiniBoss() {
+        val aceHpScale = if (levelConfig.isAceMode) ACE_HP_MULTIPLIER else 1f
+        val scaledHp = (levelConfig.bossHp.coerceAtLeast(400) * aceHpScale).toInt()
         enemies.add(
             EnemyUnit(
                 id = nextEntityId++, kind = EnemyKind.MINI_BOSS, pattern = MovePattern.BOSS_SWEEP,
                 x = 0f, y = 6.5f, z = 92f, anchorX = 0f, anchorY = 2.0f, hoverZ = 27f,
                 bobPhase = 0f, weaveSpeed = 0.82f + levelConfig.world.index * 0.14f,
                 weaveAmpX = 5.4f, weaveAmpY = 1.25f,
-                hp = levelConfig.bossHp.coerceAtLeast(400),
-                maxHp = levelConfig.bossHp.coerceAtLeast(400),
-                fireCooldown = 1.75f, stayDuration = 999f, radius = 4.2f,
+                hp = scaledHp,
+                maxHp = scaledHp,
+                fireCooldown = 1.75f * (if (levelConfig.isAceMode) ACE_FIRE_CADENCE_SCALE else 1f),
+                stayDuration = 999f, radius = 4.2f,
                 baseScore = 1500, coinReward = 150, damageOnCrash = 28,
+                weakSpotPhase = 0f,
+                weakSpotOffsetX = 0f,
+                weakSpotOffsetY = 0f,
+                weakSpotActive = true,
             )
         )
+        bossIntroTimer = 2.1f
+        bossIntroName = levelConfig.bossName.ifBlank { "SECTOR GUARDIAN" }
+        audioCues.add(AudioCue.BOSS_WARNING)
         audioCues.add(AudioCue.ENEMY_CHARGE)
-        shakeIntensity = min(1f, shakeIntensity + 0.45f)
+        shakeIntensity = min(1f, shakeIntensity + 0.55f)
     }
 
     private fun updateObstacles(dt: Float, currentSpeed: Float) {
@@ -1073,6 +1186,10 @@ class GameEngine(
                         targetX = sin(e.bobPhase) * e.weaveAmpX
                         targetY = e.anchorY + cos(e.bobPhase * 1.6f) * e.weaveAmpY
                         targetZ = e.hoverZ
+                        e.weakSpotPhase += dt * (1.35f + levelConfig.world.index * 0.12f)
+                        e.weakSpotOffsetX = sin(e.weakSpotPhase * 1.4f) * 2.55f
+                        e.weakSpotOffsetY = cos(e.weakSpotPhase * 2.1f) * 0.62f
+                        e.weakSpotActive = true
                     }
                     else -> {
                         e.flightState = EnemyFlightState.ENGAGING
@@ -1222,7 +1339,8 @@ class GameEngine(
         val dy = targetY - startY
         val dz = player.droneZ - startZ
         val len = max(0.01f, sqrt(dx * dx + dy * dy + dz * dz))
-        val speed = if (heavy) 35f else if (unit.kind == EnemyKind.INTERCEPTOR) 38f else 30f
+        val aceSpeedScale = if (levelConfig.isAceMode) ACE_SHOT_SPEED_MULTIPLIER else 1f
+        val speed = (if (heavy) 35f else if (unit.kind == EnemyKind.INTERCEPTOR) 38f else 30f) * aceSpeedScale
 
         allocProjectile().apply {
             x = startX; y = startY; z = startZ
@@ -1316,13 +1434,22 @@ class GameEngine(
                     val dz = p.z - e.z
                     val hitR = e.radius + 0.95f
                     if (abs(dz) < 4.6f && dx * dx + dy * dy <= hitR * hitR) {
-                        e.hp -= p.damage
+                        val isWeakSpotCrit = e.weakSpotActive &&
+                            hypot(p.x - (e.x + e.weakSpotOffsetX), p.y - (e.y + e.weakSpotOffsetY)) <= 2.05f
+                        val finalDmg = if (isWeakSpotCrit) (p.damage * 2.2f).toInt() else p.damage
+                        e.hp -= finalDmg
                         e.hitFlash = 1f
                         hitMarkerFlash = 1f
-                        spawnHitSparks(p.x, p.y, p.z, 7)
+                        spawnHitSparks(p.x, p.y, p.z, if (isWeakSpotCrit) 13 else 7)
+                        if (isWeakSpotCrit) {
+                            critHitsRun++
+                            player.specialCharge = (player.specialCharge + 0.055f).coerceIn(0f, 1f)
+                            spawnScorePopup(p.x, p.y + 1.15f, p.z, "CRIT!", isComboBoost = true)
+                            audioCues.add(AudioCue.CRIT_HIT)
+                        }
                         if (e.hp <= 0) handleEnemyDestroyed(i, e) else {
-                            score += 15
-                            audioCues.add(AudioCue.ENEMY_HIT)
+                            score += if (isWeakSpotCrit) 45 else 15
+                            if (!isWeakSpotCrit) audioCues.add(AudioCue.ENEMY_HIT)
                         }
                         deactivate = true
                         break
@@ -1349,7 +1476,8 @@ class GameEngine(
         val earned = e.baseScore * mult
         score += earned
         val magnetScale = if (player.coinMagnetTimer > 0f) 2f else 1f
-        val coinsGained = (e.coinReward * appliedStats.coinMultiplier * magnetScale).toInt().coerceAtLeast(1)
+        val aceRewardScale = if (levelConfig.isAceMode) 2f else 1f
+        val coinsGained = (e.coinReward * appliedStats.coinMultiplier * magnetScale * aceRewardScale).toInt().coerceAtLeast(1)
         coinsEarnedRun += coinsGained
 
         val isBoss = e.kind == EnemyKind.MINI_BOSS
@@ -1362,7 +1490,7 @@ class GameEngine(
             EnemyKind.TURRET -> 36
             EnemyKind.SCOUT -> 24
         }
-        xpEarnedRun += (baseXp * appliedStats.xpMultiplier).toInt().coerceAtLeast(1)
+        xpEarnedRun += (baseXp * appliedStats.xpMultiplier * aceRewardScale).toInt().coerceAtLeast(1)
 
         // Chance for collectable weapon/part drop on kill (guaranteed from bosses!)
         if (!levelConfig.isTutorial && droppedGearIdRun == null) {
@@ -1386,7 +1514,10 @@ class GameEngine(
         )
 
         shakeIntensity = min(1f, shakeIntensity + if (isBoss) 0.95f else 0.44f)
-        if (isBoss) hitStopTimer = 0.065f
+        if (isBoss) {
+            hitStopTimer = 0.08f
+            slowMoTimer = 1.25f
+        }
         audioCues.add(AudioCue.ENEMY_EXPLODE)
         hapticCues.add(if (isBoss) HapticCue.HEAVY_HIT else HapticCue.EXPLOSION)
 
@@ -1402,19 +1533,41 @@ class GameEngine(
 
     private fun checkLevelVictory() {
         if (phase != GamePhase.PLAYING) return
-        val won = if (levelConfig.hasMiniBoss) bossDefeated else elapsedSeconds >= levelConfig.durationSeconds
+        val won = if (levelConfig.hasMiniBoss) {
+            bossDefeated && slowMoTimer <= 0f
+        } else {
+            elapsedSeconds >= levelConfig.durationSeconds
+        }
         if (won) {
             phase = GamePhase.VICTORY
             score += player.hp * 10
             player.lockedEnemyId = null
-            starResult = evaluateStars(player.hp, player.maxHp, score, levelConfig.targetScore)
+            val rank = com.example.game.data.MissionRank.evaluate(
+                hp = player.hp,
+                maxHp = player.maxHp,
+                score = score,
+                targetScore = levelConfig.targetScore,
+                bestCombo = bestComboRun,
+                critHits = critHitsRun,
+            )
+            starResult = evaluateStars(player.hp, player.maxHp, score, levelConfig.targetScore).copy(
+                rank = rank,
+                isAceRun = levelConfig.isAceMode,
+                critHitsRun = critHitsRun,
+                bossRushStageReached = levelConfig.bossRushStage,
+            )
             audioCues.add(AudioCue.LEVEL_CLEAR)
             hapticCues.add(HapticCue.BOOST)
         }
     }
 
     private fun applyPlayerDamage(amount: Int, sourceX: Float = player.droneX) {
-        if (amount <= 0 || player.damageGraceTimer > 0f || phase != GamePhase.PLAYING) return
+        if (amount <= 0 || phase != GamePhase.PLAYING) return
+        if (player.isRolling) {
+            spawnScorePopup(player.droneX, player.droneY + 1.2f, player.droneZ, "EVADE!", isComboBoost = true)
+            return
+        }
+        if (player.damageGraceTimer > 0f) return
         player.lastHitDirX = ((sourceX - player.droneX) / 5.0f).coerceIn(-1f, 1f)
         player.hitDirFlash = 1f
         if (player.shieldTimer > 0f) {
@@ -1990,6 +2143,14 @@ class GameEngine(
         powerUpCursor = (powerUpCursor + 1) % powerUpPool.size; fb.active = true; return fb
     }
 
+    fun applyBossRushCarryover(carryHp: Int, carryScore: Int, carryCoins: Int, carryXp: Int, carryCrits: Int) {
+        player.hp = carryHp.coerceIn(1, player.maxHp)
+        score = carryScore
+        coinsEarnedRun = carryCoins
+        xpEarnedRun = carryXp
+        critHitsRun = carryCrits
+    }
+
     companion object {
         const val MAX_PROJECTILES = 120
         const val MAX_PARTICLES = 260
@@ -2010,6 +2171,12 @@ class GameEngine(
         const val DRONE_HIT_HALF_Z = 0.55f
         const val MAX_COMBO_MULTIPLIER = 5
         const val COMBO_WINDOW_SECONDS = 4.0f
+        const val ROLL_DURATION = 0.44f
+        const val ROLL_COOLDOWN = 2.6f
+        const val ROLL_IFRAMES = 0.52f
+        const val ACE_HP_MULTIPLIER = 1.45f
+        const val ACE_FIRE_CADENCE_SCALE = 0.82f
+        const val ACE_SHOT_SPEED_MULTIPLIER = 1.25f
         private const val MAX_DT = 0.05f
         private const val LOCK_ASSIST_RADIUS = 0.085f
         private const val PLAYER_FIRE_INTERVAL = 0.135f

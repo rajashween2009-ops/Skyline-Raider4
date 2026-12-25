@@ -29,6 +29,9 @@ data class LevelConfig(
     val bossName: String = "",
     val isDailyChallenge: Boolean = false,
     val isEndless: Boolean = false,
+    val isBossRush: Boolean = false,
+    val bossRushStage: Int = 0,
+    val isAceMode: Boolean = false,
     val isTutorial: Boolean = false,
 )
 
@@ -264,6 +267,51 @@ object LevelCatalog {
             bossHp = 1100 + world.index * 320,
             bossName = bossName,
             isEndless = true,
+        )
+    }
+
+    /**
+     * Five-boss Boss Rush gauntlet stepping sequentially through all 5 worlds (1..5).
+     */
+    fun buildBossRushLevel(stage: Int, aceMode: Boolean = false): LevelConfig {
+        val clamped = stage.coerceIn(1, WorldId.entries.size)
+        val world = WorldId.entries[clamped - 1]
+        val bossName = when (world) {
+            WorldId.DESERT_CANYON -> "REDLINE DREADNOUGHT"
+            WorldId.NEON_CITY -> "CYBER AEGIS"
+            WorldId.SNOWY_MOUNTAINS -> "GLACIER TITAN"
+            WorldId.ROADWAYS -> "HIGHWAY COLOSSUS"
+            WorldId.SPACE -> "ORBITAL OVERLORD"
+        }
+        val baseBossHp = when (world) {
+            WorldId.DESERT_CANYON -> 950
+            WorldId.NEON_CITY -> 1300
+            WorldId.SNOWY_MOUNTAINS -> 1650
+            WorldId.ROADWAYS -> 2000
+            WorldId.SPACE -> 2400
+        }
+        return LevelConfig(
+            number = 980 + clamped,
+            world = world,
+            worldLevelNumber = clamped,
+            title = "Boss Rush $clamped/5",
+            tag = "RUSH $clamped/5",
+            durationSeconds = 999f,
+            targetScore = 2500 * clamped,
+            forwardSpeed = 42f + clamped * 3.5f,
+            maxSimultaneousEnemies = 3,
+            spawnIntervalSeconds = 4.5f,
+            enemyFireCooldownScale = (0.85f - clamped * 0.05f).coerceAtLeast(0.58f),
+            enableMovingObstacles = clamped >= 2,
+            obstacleIntervalSeconds = 5.4f,
+            enableTurrets = false,
+            enableInterceptors = clamped >= 3,
+            hasMiniBoss = true,
+            bossHp = baseBossHp,
+            bossName = bossName,
+            isBossRush = true,
+            bossRushStage = clamped,
+            isAceMode = aceMode,
         )
     }
 

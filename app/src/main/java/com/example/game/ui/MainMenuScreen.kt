@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -104,6 +105,7 @@ fun MainMenuScreen(
     activeSkin: DroneSkin,
     onPlay: () -> Unit,
     onDailyChallenge: () -> Unit,
+    onBossRush: () -> Unit,
     onOpenDrones: () -> Unit,
     onOpenGarage: () -> Unit,
     onSelectScenery: (WorldId) -> Unit,
@@ -290,11 +292,61 @@ fun MainMenuScreen(
                             color = InkEspresso,
                         )
                         Text(
-                            text = if (progress.dailyCompletedToday) stringResource(R.string.status_claimed) else stringResource(R.string.status_daily_ready),
+                            text = if (progress.dailyCompletedToday) {
+                                stringResource(R.string.status_claimed) + if (progress.dailyStreakDays > 0) " · D${progress.dailyStreakDays}" else ""
+                            } else {
+                                if (progress.dailyStreakDays > 0) "D${progress.dailyStreakDays} · +250" else stringResource(R.string.status_daily_ready)
+                            },
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp,
                             color = if (progress.dailyCompletedToday) SageGreenDeep else TangerineDeep,
+                        )
+                    }
+                }
+            }
+
+            // Boss Rush gauntlet banner button
+            val rushCd = stringResource(R.string.cd_boss_rush_button)
+            CartoonButton(
+                onClick = onBossRush,
+                fillColor = BerryCoral,
+                shadowColor = BerryCoralDeep,
+                cornerRadius = 15.dp,
+                lipHeight = 5.dp,
+                contentPaddingHorizontal = 14.dp,
+                modifier = Modifier
+                    .height(48.dp)
+                    .semantics { contentDescription = rushCd }
+                    .testTag("menu_boss_rush_button"),
+            ) {
+                Icon(Icons.Rounded.Whatshot, null, tint = SunbeamGold, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = stringResource(R.string.action_boss_rush),
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = CreamHighlight,
+                )
+                if (progress.bossRushBestStage > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(InkEspresso.copy(alpha = 0.35f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = if (progress.bossRushBestSeconds > 0) {
+                                stringResource(R.string.boss_rush_time_fmt, progress.bossRushBestSeconds)
+                            } else {
+                                stringResource(R.string.boss_rush_best_fmt, progress.bossRushBestStage)
+                            },
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            color = SunbeamGold,
                         )
                     }
                 }

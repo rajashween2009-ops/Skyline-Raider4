@@ -147,13 +147,18 @@ internal fun DrawScope.drawThirdPersonPlayerDrone(
     val sx = centerX + ((player.droneX - camX) / z) * focal
     val sy = horizonY - ((player.droneY - camY) / z) * focal
     val r = (focal / z) * 1.48f
-    val bankDeg = Math.toDegrees(player.droneBankRad.toDouble()).toFloat()
+    val bankDeg = Math.toDegrees((player.droneBankRad + player.rollSpinRad).toDouble()).toFloat()
     val pitchShift = player.dronePitchRad * r * 0.72f
     val boost = player.boostBlend
     val damaged = player.damageFlash > 0.35f
+    val isRolling = player.isRolling
 
-    val hullBase = if (damaged) BerryCoral else activeSkin.podColor
-    val stripeColor = if (damaged) CreamHighlight else if (boost > 0.35f) SunbeamGold else activeSkin.laserColor
+    val hullBase = when {
+        damaged -> BerryCoral
+        isRolling -> lerp(activeSkin.podColor, SkyTeal, 0.45f)
+        else -> activeSkin.podColor
+    }
+    val stripeColor = if (damaged) CreamHighlight else if (isRolling) CreamHighlight else if (boost > 0.35f) SunbeamGold else activeSkin.laserColor
     val accentColor = if (isCartoon) TangerinePop else activeSkin.boostColor
     val outlineW = (r * 0.085f).coerceIn(2.6f, 5.2f)
 

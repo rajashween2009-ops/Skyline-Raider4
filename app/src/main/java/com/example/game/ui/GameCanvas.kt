@@ -291,7 +291,10 @@ fun GameCanvas(
                     EnemyKind.SCOUT -> drawScoutDrone(e, palette, isLocked, isCartoon, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
                     EnemyKind.INTERCEPTOR -> drawInterceptorDrone(e, palette, isLocked, isCartoon, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
                     EnemyKind.TURRET -> drawTurret(e, palette, isLocked, isCartoon, reusablePath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
-                    EnemyKind.MINI_BOSS -> drawMiniBoss(e, palette, isLocked, isCartoon, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
+                    EnemyKind.MINI_BOSS -> {
+                        drawMiniBoss(e, palette, isLocked, isCartoon, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
+                        drawBossWeakSpot(e, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
+                    }
                 }
             }
 
@@ -313,6 +316,7 @@ fun GameCanvas(
             // Player twin wingtip thruster ribbons & third-person chase drone + shield bubble
             drawPlayerThrusterTrails(engine.trailSamples, activeSkin, centerX, horizonY, focal, engine.player.camX, engine.player.camY, isCartoon)
             drawThirdPersonPlayerDrone(engine.player, activeSkin, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, isCartoon, timeSec)
+            drawRollSlipstream(engine.player, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
             drawPlayerShieldBubble(engine.player, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
 
             // Enemies overtaking/retreating closer to the chase camera draw in front of the player drone
@@ -327,7 +331,10 @@ fun GameCanvas(
                     EnemyKind.SCOUT -> drawScoutDrone(e, palette, isLocked, isCartoon, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
                     EnemyKind.INTERCEPTOR -> drawInterceptorDrone(e, palette, isLocked, isCartoon, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
                     EnemyKind.TURRET -> drawTurret(e, palette, isLocked, isCartoon, reusablePath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
-                    EnemyKind.MINI_BOSS -> drawMiniBoss(e, palette, isLocked, isCartoon, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
+                    EnemyKind.MINI_BOSS -> {
+                        drawMiniBoss(e, palette, isLocked, isCartoon, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
+                        drawBossWeakSpot(e, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
+                    }
                 }
             }
 
@@ -360,11 +367,25 @@ fun GameCanvas(
         }
         drawContext.canvas.restore()
 
+        // Dynamic Dawn -> Noon -> Dusk -> Twilight atmospheric wash
+        drawTimeOfDayOverlay(engine.todPhase, world, w, h, horizonY)
+
         // Dynamic world weather (snow squalls, neon rain + lightning, sand gusts, meteor showers)
         drawDynamicWeather(world, w, h, horizonY, timeSec, engine.player.boostBlend)
 
         if (engine.player.boostBlend > 0.02f) {
             drawBoostSpeedLines(w, h, centerX, horizonY, engine.player.boostBlend, if (isCartoon) CreamHighlight else activeSkin.boostColor, timeSec)
+        }
+
+        val speedlineIntensity = max(engine.player.boostBlend * 0.85f, if (engine.player.isRolling) 0.95f else 0f)
+        if (speedlineIntensity > 0.05f) {
+            drawSpeedlines(w, h, speedlineIntensity, timeSec, if (engine.player.isRolling) SkyTeal else CreamHighlight)
+        }
+
+        // Golden slow-mo rim wash on boss finisher
+        if (engine.slowMoTimer > 0f) {
+            val smAlpha = (engine.slowMoTimer / 1.25f).coerceIn(0f, 1f) * 0.24f
+            drawRect(SunbeamGold.copy(alpha = smAlpha), Offset.Zero, Size(w, h))
         }
 
         // Coins fly smoothly outside camera shake/bank straight into the top-center Coin chip
@@ -374,6 +395,7 @@ fun GameCanvas(
         val reticleAimY = (engine.player.droneY - engine.player.camY) / GameEngine.AIM_CONVERGE_Z + engine.player.aimY * 0.25f
         drawFpvReticleAndHorizon(centerX, horizonY, focal, reticleAimX, reticleAimY, engine.player.lockPulse, engine.hitMarkerFlash, if (isCartoon) CreamHighlight else activeSkin.reticleColor, isCartoon, bankDeg, timeSec)
         drawDirectionalDamageArrow(w, h, engine.player.hitDirFlash, engine.player.lastHitDirX, reusablePath)
+        drawLowHullVignette(w, h, engine.player.hp.toFloat() / engine.player.maxHp.coerceAtLeast(1), timeSec)
         drawVignetteAndDamage(w, h, engine.player.damageFlash, engine.player.boostBlend, if (isCartoon) SunbeamGold else activeSkin.boostColor, isCartoon)
     }
 }

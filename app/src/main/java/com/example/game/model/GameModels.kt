@@ -26,6 +26,9 @@ enum class AudioCue {
     LEVEL_CLEAR,
     POWER_UP,
     EMP_PULSE,
+    BARREL_ROLL,
+    BOSS_WARNING,
+    CRIT_HIT,
 }
 
 enum class HapticCue {
@@ -125,10 +128,17 @@ data class PlayerState(
     var empWaveTimer: Float = 0f,
     var lastHitDirX: Float = 0f,
     var hitDirFlash: Float = 0f,
+    // Barrel roll dodge + invulnerability window
+    var rollTimer: Float = 0f,
+    var rollCooldownTimer: Float = 0f,
+    var rollDirection: Float = 1f,
+    var rollSpinRad: Float = 0f,
 ) {
     val isBoosting: Boolean get() = boostActiveTimer > 0f
     val canBoost: Boolean get() = boostActiveTimer <= 0f && boostCooldownTimer <= 0f
     val canSpecial: Boolean get() = specialCharge >= 1f
+    val isRolling: Boolean get() = rollTimer > 0f
+    val canRoll: Boolean get() = rollTimer <= 0f && rollCooldownTimer <= 0f
 
     companion object {
         const val MAX_HP_DEFAULT = 100
@@ -182,6 +192,11 @@ data class EnemyUnit(
     var coinReward: Int = 10,
     var damageOnCrash: Int = 20,
     var bossPhase: Int = 0,
+    // Boss weak-spot critical hit node & formation metadata
+    var weakSpotPhase: Float = 0f,
+    var weakSpotOffsetX: Float = 0f,
+    var weakSpotOffsetY: Float = 0f,
+    var weakSpotActive: Boolean = false,
 )
 
 data class MovingObstacle(
@@ -344,6 +359,12 @@ data class StarGoalResult(
     val droppedGearLabel: String = "",
     val droppedGearWasDuplicate: Boolean = false,
     val salvageCoins: Int = 0,
+    val rank: com.example.game.data.MissionRank? = null,
+    val isAceRun: Boolean = false,
+    val critHitsRun: Int = 0,
+    val streakDay: Int = 0,
+    val streakBonusCoins: Int = 0,
+    val bossRushStageReached: Int = 0,
 )
 
 enum class PowerUpKind {
@@ -376,6 +397,9 @@ data class HudState(
     val isEndless: Boolean = false,
     val endlessWave: Int = 1,
     val bestEndlessScore: Int = 0,
+    val isAceMode: Boolean = false,
+    val isBossRush: Boolean = false,
+    val bossRushStage: Int = 0,
     val tutorialStep: TutorialStep = TutorialStep.NONE,
     val hp: Int = PlayerState.MAX_HP_DEFAULT,
     val maxHp: Int = PlayerState.MAX_HP_DEFAULT,
@@ -394,6 +418,9 @@ data class HudState(
     val isBoosting: Boolean = false,
     val boostReadyFraction: Float = 1f,
     val boostCooldownSeconds: Int = 0,
+    val isRolling: Boolean = false,
+    val rollReadyFraction: Float = 1f,
+    val rollCooldownSeconds: Int = 0,
     val specialChargeFraction: Float = 0f,
     val shieldSeconds: Int = 0,
     val rapidFireSeconds: Int = 0,
@@ -403,5 +430,10 @@ data class HudState(
     val bossName: String = "",
     val bossHpFraction: Float = 0f,
     val hasActiveBoss: Boolean = false,
+    val bossIntroTimer: Float = 0f,
+    val bossIntroName: String = "",
+    val slowMoActive: Boolean = false,
+    val critHitsRun: Int = 0,
+    val todPhase: Float = 0.25f,
     val starResult: StarGoalResult = StarGoalResult(),
 )

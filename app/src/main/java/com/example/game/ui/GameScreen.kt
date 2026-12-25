@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
@@ -229,17 +230,42 @@ fun GameScreen(
             }
         }
 
-        // Active Power-Up timer chips along bottom-start
-        if (hud.phase == GamePhase.PLAYING && !hud.isPaused && (hud.shieldSeconds > 0 || hud.rapidFireSeconds > 0 || hud.coinMagnetSeconds > 0)) {
-            ActivePowerUpStrip(
-                shieldSeconds = hud.shieldSeconds,
-                rapidFireSeconds = hud.rapidFireSeconds,
-                coinMagnetSeconds = hud.coinMagnetSeconds,
+        // Cinematic Boss Intro Warning Banner
+        AnimatedVisibility(
+            visible = hud.phase == GamePhase.PLAYING && !hud.isPaused && hud.bossIntroTimer > 0f,
+            enter = fadeIn() + scaleIn(initialScale = 0.85f),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(bottom = 110.dp),
+        ) {
+            CartoonBossIntroBanner(hud.bossIntroName)
+        }
+
+        // Bottom-start: active power-up strip stacked neatly above the Barrel Roll dodge button
+        if (hud.phase == GamePhase.PLAYING && !hud.isPaused) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.Start,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(start = 18.dp, bottom = 22.dp),
-            )
+                    .padding(start = 20.dp, bottom = 20.dp),
+            ) {
+                if (hud.shieldSeconds > 0 || hud.rapidFireSeconds > 0 || hud.coinMagnetSeconds > 0) {
+                    ActivePowerUpStrip(
+                        shieldSeconds = hud.shieldSeconds,
+                        rapidFireSeconds = hud.rapidFireSeconds,
+                        coinMagnetSeconds = hud.coinMagnetSeconds,
+                    )
+                }
+                CartoonRollButton(
+                    isRolling = hud.isRolling,
+                    readyFraction = hud.rollReadyFraction,
+                    cooldownSeconds = hud.rollCooldownSeconds,
+                    onClick = viewModel::triggerBarrelRoll,
+                )
+            }
         }
 
         // Chunky circular EMP Special + Boost buttons along bottom-end
@@ -291,7 +317,7 @@ fun GameScreen(
             CartoonResultCard(
                 hud = hud,
                 isTutorial = isTutorial,
-                hasNextLevel = isTutorial || (!hud.isDailyChallenge && !hud.isEndless && hud.levelNumber < LevelCatalog.TOTAL_LEVELS),
+                hasNextLevel = isTutorial || (!hud.isDailyChallenge && !hud.isEndless && !hud.isBossRush && hud.levelNumber < LevelCatalog.TOTAL_LEVELS),
                 onNextLevel = viewModel::playNextLevel,
                 onRetry = viewModel::restartLevel,
                 onLevels = viewModel::openLevelSelect,
@@ -342,14 +368,15 @@ private fun TopHudOverlay(
                         Text(
                             text = when {
                                 hud.tutorialStep != TutorialStep.NONE -> hud.levelTitle.uppercase()
+                                hud.isBossRush -> stringResource(R.string.boss_rush_stage_fmt, hud.bossRushStage.coerceAtLeast(1))
                                 hud.isDailyChallenge -> hud.levelTitle.uppercase()
                                 hud.isEndless -> "${hud.world.shortName} · ENDLESS"
                                 else -> "${hud.world.shortName} ${"%02d".format(hud.worldLevelNumber)}"
-                            },
+                            } + if (hud.isAceMode) " · ACE" else "",
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
-                            color = TangerineDeep,
+                            color = if (hud.isAceMode || hud.isBossRush) BerryCoralDeep else TangerineDeep,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -1032,27 +1059,97 @@ private fun CartoonResultCard(
             CartoonTitleText(
                 text = when {
                     isTutorial -> stringResource(R.string.tutorial_complete_title)
+                    hud.isBossRush && isVictory -> stringResource(R.string.result_boss_rush_victory)
                     isEndlessEnd -> stringResource(R.string.result_endless_title)
                     isVictory -> stringResource(R.string.result_victory_title)
                     else -> stringResource(R.string.result_defeat_title)
                 },
-                fontSize = 28.sp,
+                fontSize = 26.sp,
                 color = titleColor,
                 shadowColor = InkEspresso,
                 offsetY = 3.dp,
             )
 
             if (!isTutorial && !hud.isEndless) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (i in 1..3) {
-                        val earned = isVictory && i <= stars.starsEarned
-                        Box(contentAlignment = Alignment.Center) {
-                            if (earned) {
-                                Icon(Icons.Rounded.Star, null, tint = InkEspresso, modifier = Modifier.size(40.dp))
-                                Icon(Icons.Rounded.Star, null, tint = SunbeamGold, modifier = Modifier.size(32.dp))
-                            } else {
-                                Icon(Icons.Rounded.StarBorder, null, tint = InkEspressoSoft.copy(alpha = 0.45f), modifier = Modifier.size(34.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (isVictory) {
+                        val safeRank = stars.rank ?: com.example.game.data.MissionRank.C
+                        val rankColor = when (safeRank) {
+                            com.example.game.data.MissionRank.S -> SunbeamGold
+                            com.example.game.data.MissionRank.A -> SageGreen
+                            com.example.game.data.MissionRank.B -> SkyTeal
+                            com.example.game.data.MissionRank.C -> CreamShadow
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(rankColor)
+                                .border(3.dp, InkEspresso, CircleShape)
+                                .testTag("result_rank_badge"),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = safeRank.label,
+                                fontFamily = FredokaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp,
+                                color = InkEspresso,
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (i in 1..3) {
+                            val earned = isVictory && i <= stars.starsEarned
+                            Box(contentAlignment = Alignment.Center) {
+                                if (earned) {
+                                    Icon(Icons.Rounded.Star, null, tint = InkEspresso, modifier = Modifier.size(38.dp))
+                                    Icon(Icons.Rounded.Star, null, tint = SunbeamGold, modifier = Modifier.size(30.dp))
+                                } else {
+                                    Icon(Icons.Rounded.StarBorder, null, tint = InkEspressoSoft.copy(alpha = 0.45f), modifier = Modifier.size(32.dp))
+                                }
                             }
+                        }
+                    }
+                    if (stars.isAceRun || hud.isAceMode) {
+                        CartoonChip(fillColor = BerryCoral, shadowColor = BerryCoralDeep) {
+                            Text(
+                                text = stringResource(R.string.ace_active_badge),
+                                fontFamily = FredokaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = CreamHighlight,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (stars.streakDay > 0 || stars.critHitsRun > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (stars.streakDay > 0) {
+                        CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
+                            Text(
+                                text = stringResource(R.string.streak_bonus_fmt, stars.streakDay, stars.streakBonusCoins),
+                                fontFamily = FredokaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = InkEspresso,
+                            )
+                        }
+                    }
+                    if (stars.critHitsRun > 0) {
+                        CartoonChip(fillColor = TangerinePop, shadowColor = TangerineDeep) {
+                            Text(
+                                text = stringResource(R.string.crit_hits_fmt, stars.critHitsRun),
+                                fontFamily = FredokaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = CreamHighlight,
+                            )
                         }
                     }
                 }
@@ -1272,6 +1369,130 @@ private fun CartoonResultStat(label: String, value: String) {
             fontSize = 16.sp,
             color = InkEspresso,
         )
+    }
+}
+
+@Composable
+private fun CartoonBossIntroBanner(bossName: String) {
+    CartoonPanel(
+        fillColor = BerryCoral,
+        shadowColor = BerryCoralDeep,
+        cornerRadius = 18.dp,
+        lipHeight = 6.dp,
+        borderWidth = 3.5.dp,
+        modifier = Modifier
+            .widthIn(min = 290.dp, max = 480.dp)
+            .testTag("boss_intro_banner"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.boss_warning_fmt, bossName.uppercase()),
+                fontFamily = FredokaFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 19.sp,
+                letterSpacing = 1.sp,
+                color = CreamHighlight,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CartoonRollButton(
+    isRolling: Boolean,
+    readyFraction: Float,
+    cooldownSeconds: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val ready = !isRolling && cooldownSeconds == 0
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && ready) 0.90f else if (isRolling) 1.07f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "roll_scale",
+    )
+    val pressOffset by animateDpAsState(
+        targetValue = if (pressed && ready) 4.dp else 0.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
+        label = "roll_press",
+    )
+
+    val fillColor = when {
+        isRolling -> SunbeamGold
+        ready -> SageGreen
+        else -> CreamShadow
+    }
+    val lipColor = when {
+        isRolling -> SunbeamGoldDeep
+        ready -> SageGreenDeep
+        else -> InkEspressoSoft
+    }
+    val cdText = stringResource(R.string.cd_roll_button)
+
+    Box(
+        modifier = modifier
+            .size(width = 72.dp, height = 78.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = ready,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = cdText }
+            .testTag("roll_button"),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .offset(y = 5.dp)
+                .clip(CircleShape)
+                .background(lipColor)
+                .border(3.5.dp, InkEspresso, CircleShape),
+        )
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .offset(y = pressOffset)
+                .clip(CircleShape)
+                .background(fillColor)
+                .border(3.5.dp, InkEspresso, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height((72f * readyFraction.coerceIn(0f, 1f)).dp)
+                    .background(if (isRolling) Color.White.copy(alpha = 0.25f) else SkyTeal.copy(alpha = if (ready) 0.12f else 0.45f)),
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Rounded.RotateRight, null, tint = InkEspresso, modifier = Modifier.size(25.dp))
+                Text(
+                    text = if (cooldownSeconds > 0 && !isRolling) {
+                        stringResource(R.string.boost_cooldown_fmt, cooldownSeconds)
+                    } else {
+                        stringResource(R.string.action_roll)
+                    },
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = InkEspresso,
+                )
+            }
+        }
     }
 }
 

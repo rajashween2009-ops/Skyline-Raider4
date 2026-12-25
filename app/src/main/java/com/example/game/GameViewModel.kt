@@ -61,6 +61,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var garageReturnScreen: AppScreen = AppScreen.MAIN_MENU
     private var lastHudSyncNanos = 0L
     private var completionRecordedForRun = false
+    private var bossRushElapsedSec = 0f
 
     init {
         applySettings(_progress.value.settings)
@@ -112,10 +113,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _activeScenery.value = world
         progressStore.setSelectedScenery(world)
         val snap = _progress.value
-        engine.startLevelConfig(LevelCatalog.buildEndlessLevel(world), snap.upgrades, snap.effectiveStats)
+        val cfg = LevelCatalog.buildEndlessLevel(world).copy(isAceMode = snap.aceModeEnabled)
+        engine.startLevelConfig(cfg, snap.upgrades, snap.effectiveStats)
         audio.setWorldAudioProfile(world, false)
         _hudState.value = syncHudSnapshot()
         _screen.value = AppScreen.GAMEPLAY
+    }
+
+    fun startBossRush() {
+        refreshProgress()
+        completionRecordedForRun = false
+        bossRushElapsedSec = 0f
+        val snap = _progress.value
+        val cfg = LevelCatalog.buildBossRushLevel(stage = 1, aceMode = snap.aceModeEnabled)
+        _selectedWorld.value = cfg.world
+        engine.startLevelConfig(cfg, snap.upgrades, snap.effectiveStats)
+        audio.setWorldAudioProfile(cfg.world, false)
+        _hudState.value = syncHudSnapshot()
+        _screen.value = AppScreen.GAMEPLAY
+    }
+
+    fun toggleAceMode() {
+        val next = !_progress.value.aceModeEnabled
+        progressStore.setAceModeEnabled(next)
+        audio.playEnemyHit()
+        haptics.pulseLight()
+        refreshProgress()
     }
 
     fun openMainMenu() {
@@ -219,12 +242,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun playLevel(levelNumber: Int) {
         if (!progressStore.isLevelUnlocked(levelNumber)) return
         completionRecordedForRun = false
-        val cfg = LevelCatalog.getLevel(levelNumber)
+        val snap = _progress.value
+        val cfg = LevelCatalog.getLevel(levelNumber).copy(isAceMode = snap.aceModeEnabled)
         _selectedWorld.value = cfg.world
         if (progressStore.setSelectedScenery(cfg.world)) {
             _activeScenery.value = cfg.world
         }
-        val snap = _progress.value
         engine.startLevelConfig(cfg, snap.upgrades, snap.effectiveStats)
         audio.setWorldAudioProfile(cfg.world, false)
         _hudState.value = syncHudSnapshot()
@@ -237,7 +260,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             playLevel(1)
             return
         }
-        if (engine.levelConfig.isDailyChallenge || engine.levelConfig.isEndless) {
+        if (engine.levelConfig.isDailyChallenge || engine.levelConfig.isEndless || engine.levelConfig.isBossRush) {
             openLevelSelect(engine.levelConfig.world)
             return
         }
@@ -288,6 +311,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun triggerBarrelRoll() {
+        if (engine.triggerBarrelRoll()) {
+            _hudState.value = syncHudSnapshot()
+        }
+    }
+
     fun stepFrame(dtSeconds: Float, frameNanos: Long) {
         if (_screen.value != AppScreen.GAMEPLAY) return
 
@@ -304,6 +333,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 AudioCue.LEVEL_CLEAR -> audio.playLevelClear()
                 AudioCue.POWER_UP -> audio.playPowerUp()
                 AudioCue.EMP_PULSE -> audio.playEmpPulse()
+                AudioCue.BARREL_ROLL -> audio.playBarrelRoll()
+                AudioCue.BOSS_WARNING -> audio.playBossWarning()
+                AudioCue.CRIT_HIT -> audio.playCritHit()
             }
         }
         engine.drainHapticCues { cue ->
@@ -316,6 +348,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (engine.phase == GamePhase.VICTORY && !completionRecordedForRun) {
+            if (engine.levelConfig.isBossRush && engine.levelConfig.bossRushStage < 5) {
+                advanceBossRushStage()
+                return
+            }
             completionRecordedForRun = true
             handleVictoryRewards()
             return
@@ -327,6 +363,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        if (engine.phase == GamePhase.GAME_OVER && engine.levelConfig.isBossRush && !completionRecordedForRun) {
+            completionRecordedForRun = true
+            handleBossRushDefeatRewards()
+            return
+        }
+
         val current = _hudState.value
         val newPhase = engine.phase
         val lockedNow = engine.player.lockedEnemyId != null && newPhase == GamePhase.PLAYING
@@ -334,6 +376,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val shieldSecNow = kotlin.math.ceil(engine.player.shieldTimer.coerceAtLeast(0f)).toInt()
         val rapidSecNow = kotlin.math.ceil(engine.player.rapidFireTimer.coerceAtLeast(0f)).toInt()
         val magnetSecNow = kotlin.math.ceil(engine.player.coinMagnetTimer.coerceAtLeast(0f)).toInt()
+        val bossIntroActiveNow = engine.bossIntroTimer > 0f
         val urgentChange = newPhase != current.phase ||
             engine.isPaused != current.isPaused ||
             engine.tutorialStep != current.tutorialStep ||
@@ -342,6 +385,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             engine.coinsEarnedRun != current.coinsRun ||
             engine.comboMultiplier != current.comboMultiplier ||
             engine.player.isBoosting != current.isBoosting ||
+            engine.player.isRolling != current.isRolling ||
+            bossIntroActiveNow != (current.bossIntroTimer > 0f) ||
             engine.endlessWave != current.endlessWave ||
             (specialNow >= 1f) != (current.specialChargeFraction >= 1f) ||
             shieldSecNow != current.shieldSeconds ||
@@ -392,19 +437,47 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val totalXpEarned = ((engine.xpEarnedRun + briefingXp) * engine.appliedStats.xpMultiplier).toInt()
         val xpRes = progressStore.addXp(totalXpEarned)
 
+        if (cfg.isBossRush) {
+            val totalSeconds = (bossRushElapsedSec + engine.elapsedSeconds).toInt()
+            val rushBonusCoins = if (cfg.isAceMode) 1000 else 500
+            val rushBonusXp = if (cfg.isAceMode) 800 else 400
+            progressStore.addCoins(rushBonusCoins)
+            val totalXpRush = totalXpEarned + rushBonusXp
+            val xpRush = progressStore.addXp(rushBonusXp)
+            progressStore.recordBossRushRun(stageReached = 5, completedAll = true, seconds = totalSeconds)
+            refreshProgress()
+            _hudState.value = syncHudSnapshot().copy(
+                starResult = engine.starResult.copy(
+                    coinsEarnedTotal = runCoins + rushBonusCoins + salvageCoins,
+                    xpEarnedTotal = totalXpRush,
+                    leveledUp = xpRes.leveledUp || xpRush.leveledUp,
+                    newPilotLevel = xpRush.info.level,
+                    droppedGearLabel = dropRes?.item?.name ?: "",
+                    droppedGearWasDuplicate = dropRes?.wasDuplicate ?: false,
+                    salvageCoins = salvageCoins,
+                    bossRushStageReached = 5,
+                ),
+            )
+            return
+        }
+
         if (cfg.isDailyChallenge) {
-            val dailyBonus = progressStore.claimDailyChallenge(LevelCatalog.todayDateKey())
+            val (streakDay, dailyBonus) = progressStore.claimDailyChallengeWithStreak(LevelCatalog.todayDateKey())
+            val streakXp = if (dailyBonus > 0) com.example.game.data.DailyStreakCatalog.xpForDay(streakDay) else 0
+            if (streakXp > 0) progressStore.addXp(streakXp)
             refreshProgress()
             _hudState.value = syncHudSnapshot().copy(
                 starResult = engine.starResult.copy(
                     coinsEarnedTotal = runCoins + dailyBonus + salvageCoins,
                     dailyBonusCoins = dailyBonus,
-                    xpEarnedTotal = totalXpEarned,
+                    xpEarnedTotal = totalXpEarned + streakXp,
                     leveledUp = xpRes.leveledUp,
                     newPilotLevel = xpRes.info.level,
                     droppedGearLabel = dropRes?.item?.name ?: "",
                     droppedGearWasDuplicate = dropRes?.wasDuplicate ?: false,
                     salvageCoins = salvageCoins,
+                    streakDay = streakDay,
+                    streakBonusCoins = dailyBonus,
                 ),
             )
             return
@@ -415,6 +488,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             starsEarned = engine.starResult.starsEarned,
             score = engine.score,
         )
+        progressStore.recordRankAndAce(cfg.number, engine.starResult.rank ?: com.example.game.data.MissionRank.C, cfg.isAceMode)
         refreshProgress()
         _hudState.value = syncHudSnapshot().copy(
             starResult = engine.starResult.copy(
@@ -426,6 +500,46 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 droppedGearLabel = dropRes?.item?.name ?: "",
                 droppedGearWasDuplicate = dropRes?.wasDuplicate ?: false,
                 salvageCoins = salvageCoins,
+            ),
+        )
+    }
+
+    private fun advanceBossRushStage() {
+        val currentStage = engine.levelConfig.bossRushStage
+        bossRushElapsedSec += engine.elapsedSeconds
+        val carryScore = engine.score
+        val carryCoins = engine.coinsEarnedRun
+        val carryXp = engine.xpEarnedRun
+        val carryCrits = engine.critHitsRun
+        val healedHp = (engine.player.hp + (engine.player.maxHp * 0.25f).toInt()).coerceAtMost(engine.player.maxHp)
+        progressStore.recordBossRushRun(stageReached = currentStage, completedAll = false, seconds = bossRushElapsedSec.toInt())
+        recordRunMilestones()
+        val snap = _progress.value
+        val nextCfg = LevelCatalog.buildBossRushLevel(stage = currentStage + 1, aceMode = engine.levelConfig.isAceMode)
+        _selectedWorld.value = nextCfg.world
+        engine.startLevelConfig(nextCfg, snap.upgrades, snap.effectiveStats)
+        engine.applyBossRushCarryover(healedHp, carryScore, carryCoins, carryXp, carryCrits)
+        audio.setWorldAudioProfile(nextCfg.world, false)
+        _hudState.value = syncHudSnapshot()
+    }
+
+    private fun handleBossRushDefeatRewards() {
+        val stage = engine.levelConfig.bossRushStage
+        val totalSeconds = (bossRushElapsedSec + engine.elapsedSeconds).toInt()
+        recordRunMilestones()
+        val runCoins = engine.coinsEarnedRun
+        progressStore.addCoins(runCoins)
+        val totalXpEarned = (engine.xpEarnedRun * engine.appliedStats.xpMultiplier).toInt()
+        val xpRes = progressStore.addXp(totalXpEarned)
+        progressStore.recordBossRushRun(stageReached = (stage - 1).coerceAtLeast(0), completedAll = false, seconds = totalSeconds)
+        refreshProgress()
+        _hudState.value = syncHudSnapshot().copy(
+            starResult = engine.starResult.copy(
+                coinsEarnedTotal = runCoins,
+                xpEarnedTotal = totalXpEarned,
+                leveledUp = xpRes.leveledUp,
+                newPilotLevel = xpRes.info.level,
+                bossRushStageReached = stage,
             ),
         )
     }
@@ -462,6 +576,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restartLevel() {
+        if (engine.levelConfig.isBossRush) {
+            startBossRush()
+            return
+        }
         completionRecordedForRun = false
         val snap = _progress.value
         engine.startLevelConfig(engine.levelConfig, snap.upgrades, snap.effectiveStats)

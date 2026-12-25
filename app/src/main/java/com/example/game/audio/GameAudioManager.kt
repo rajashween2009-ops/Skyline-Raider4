@@ -131,6 +131,23 @@ class GameAudioManager(context: Context) {
         soundPool.play(enemyExplodeId, 0.55f, 0.55f, 2, 0, 1.25f)
     }
 
+    fun playBarrelRoll() {
+        if (!isSfxEnabled) return
+        soundPool.play(boostId, 0.48f, 0.48f, 2, 0, 1.38f)
+    }
+
+    fun playBossWarning() {
+        if (!isSfxEnabled) return
+        soundPool.play(enemyChargeId, 0.72f, 0.72f, 3, 0, 0.68f)
+        soundPool.play(playerHitId, 0.44f, 0.44f, 2, 0, 0.78f)
+    }
+
+    fun playCritHit() {
+        if (!isSfxEnabled) return
+        soundPool.play(enemyHitId, 0.62f, 0.62f, 2, 0, 1.48f)
+        soundPool.play(laserId, 0.25f, 0.25f, 1, 0, 1.55f)
+    }
+
     fun setWorldAudioProfile(world: WorldId, isBoosting: Boolean) {
         val baseRate = when (world) {
             WorldId.DESERT_CANYON -> 1.00f

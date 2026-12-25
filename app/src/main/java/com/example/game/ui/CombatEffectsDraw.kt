@@ -2,6 +2,7 @@ package com.example.game.ui
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -9,7 +10,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import com.example.game.assets.WorldId
+import com.example.game.model.EnemyUnit
 import com.example.game.model.PlayerState
 import com.example.game.model.PowerUpItem
 import com.example.game.model.PowerUpKind
@@ -21,6 +24,7 @@ import com.example.ui.theme.SkyTeal
 import com.example.ui.theme.SunbeamGold
 import com.example.ui.theme.TangerinePop
 import kotlin.math.cos
+import kotlin.math.min
 import kotlin.math.sin
 
 /**
@@ -253,4 +257,204 @@ internal fun DrawScope.drawDirectionalDamageArrow(
         drawPath(path, InkEspresso.copy(alpha = alpha * 0.72f), style = Stroke(9f, join = StrokeJoin.Round))
         drawPath(path, BerryCoral.copy(alpha = alpha * 0.95f))
     }
+}
+
+/**
+ * Dynamic Dawn -> Noon -> Dusk -> Twilight atmospheric wash driven by mission progress.
+ */
+internal fun DrawScope.drawTimeOfDayOverlay(
+    todPhase: Float,
+    world: WorldId,
+    w: Float,
+    h: Float,
+    horizonY: Float,
+) {
+    val p = todPhase.coerceIn(0f, 1f)
+    val strengthScale = when (world) {
+        WorldId.SPACE -> 0.22f
+        WorldId.NEON_CITY -> 0.35f
+        else -> 1f
+    }
+    val topTint: Color
+    val horizonTint: Color
+    val alpha: Float
+    when {
+        p < 0.33f -> {
+            val t = p / 0.33f
+            topTint = lerp(Color(0xFFFFB27D), Color(0xFFFFE5B4), t)
+            horizonTint = lerp(Color(0xFFFF8F6B), Color(0xFFFFF4D2), t)
+            alpha = (0.16f - t * 0.11f) * strengthScale
+        }
+        p < 0.68f -> {
+            val t = (p - 0.33f) / 0.35f
+            topTint = lerp(Color(0xFFFFF0C8), Color(0xFFFF8E53), t)
+            horizonTint = lerp(Color(0xFFFFF7DC), Color(0xFFFF5E66), t)
+            alpha = (0.04f + t * 0.14f) * strengthScale
+        }
+        else -> {
+            val t = (p - 0.68f) / 0.32f
+            topTint = lerp(Color(0xFFFF7A45), Color(0xFF3E296B), t)
+            horizonTint = lerp(Color(0xFFFF5E66), Color(0xFFB3578E), t)
+            alpha = (0.18f + t * 0.08f) * strengthScale
+        }
+    }
+    if (alpha <= 0.005f) return
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                topTint.copy(alpha = alpha),
+                horizonTint.copy(alpha = alpha * 0.85f),
+                horizonTint.copy(alpha = alpha * 0.15f),
+            ),
+            startY = 0f,
+            endY = horizonY + h * 0.32f,
+        ),
+        topLeft = Offset.Zero,
+        size = Size(w, h),
+    )
+}
+
+/**
+ * Glowing golden bullseye weak-spot oscillating across the Mini-Boss hull for 2.2x CRIT hits.
+ */
+internal fun DrawScope.drawBossWeakSpot(
+    boss: EnemyUnit,
+    centerX: Float,
+    horizonY: Float,
+    focal: Float,
+    camX: Float,
+    camY: Float,
+    timeSec: Float,
+) {
+    if (!boss.weakSpotActive || boss.z <= 2f) return
+    val wx = boss.x + boss.weakSpotOffsetX
+    val wy = boss.y + boss.weakSpotOffsetY
+    val sx = centerX + ((wx - camX) / boss.z) * focal
+    val sy = horizonY - ((wy - camY) / boss.z) * focal
+    val pulse = 0.88f + 0.16f * sin(timeSec * 14f)
+    val r = ((focal / boss.z) * 1.15f * pulse).coerceIn(10f, 52f)
+
+    // Soft glowing beacon halo
+    drawCircle(SunbeamGold.copy(alpha = 0.28f), r * 1.55f, Offset(sx, sy))
+    drawCircle(InkEspresso, r * 0.96f, Offset(sx, sy), style = Stroke(width = (r * 0.22f).coerceIn(3f, 8f)))
+    drawCircle(SunbeamGold, r * 0.86f, Offset(sx, sy), style = Stroke(width = (r * 0.14f).coerceIn(2f, 6f)))
+
+    // Spinning crosshairs
+    rotate(degrees = timeSec * 90f, pivot = Offset(sx, sy)) {
+        for (i in 0 until 4) {
+            val ang = i * (Math.PI / 2.0)
+            val cosA = cos(ang).toFloat()
+            val sinA = sin(ang).toFloat()
+            drawLine(
+                color = CreamHighlight,
+                start = Offset(sx + cosA * r * 0.45f, sy + sinA * r * 0.45f),
+                end = Offset(sx + cosA * r * 1.18f, sy + sinA * r * 1.18f),
+                strokeWidth = (r * 0.11f).coerceIn(2f, 5f),
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+    drawCircle(BerryCoral, r * 0.42f, Offset(sx, sy))
+    drawCircle(CreamHighlight, r * 0.18f, Offset(sx, sy))
+}
+
+/**
+ * Swirling SkyTeal slipstream vortex halo surrounding the player drone during Barrel Roll i-frames.
+ */
+internal fun DrawScope.drawRollSlipstream(
+    player: PlayerState,
+    centerX: Float,
+    horizonY: Float,
+    focal: Float,
+    camX: Float,
+    camY: Float,
+    timeSec: Float,
+) {
+    if (!player.isRolling) return
+    val z = player.droneZ.coerceAtLeast(2f)
+    val sx = centerX + ((player.droneX - camX) / z) * focal
+    val sy = horizonY - ((player.droneY - camY) / z) * focal
+    val r = (focal / z) * 2.25f
+    val spinDeg = Math.toDegrees(player.rollSpinRad.toDouble()).toFloat()
+    rotate(degrees = spinDeg, pivot = Offset(sx, sy)) {
+        drawArc(
+            color = SkyTeal.copy(alpha = 0.85f),
+            startAngle = 0f,
+            sweepAngle = 115f,
+            useCenter = false,
+            topLeft = Offset(sx - r, sy - r * 0.65f),
+            size = Size(r * 2f, r * 1.3f),
+            style = Stroke(width = 7f, cap = StrokeCap.Round),
+        )
+        drawArc(
+            color = CreamHighlight.copy(alpha = 0.90f),
+            startAngle = 180f,
+            sweepAngle = 110f,
+            useCenter = false,
+            topLeft = Offset(sx - r * 0.85f, sy - r * 0.55f),
+            size = Size(r * 1.7f, r * 1.1f),
+            style = Stroke(width = 4.5f, cap = StrokeCap.Round),
+        )
+    }
+    drawCircle(SkyTeal.copy(alpha = 0.14f + 0.08f * sin(timeSec * 36f)), r * 1.05f, Offset(sx, sy))
+}
+
+/**
+ * Radial comic action speedlines along the viewport perimeter during Boost & Barrel Roll.
+ */
+internal fun DrawScope.drawSpeedlines(
+    w: Float,
+    h: Float,
+    intensity: Float,
+    timeSec: Float,
+    color: Color,
+) {
+    val amt = intensity.coerceIn(0f, 1f)
+    if (amt <= 0.05f) return
+    val cx = w * 0.5f
+    val cy = h * 0.44f
+    val outerR = min(w, h) * 0.92f
+    val count = 18
+    for (i in 0 until count) {
+        val baseAngle = (i.toFloat() / count) * 6.28318f + (i % 2) * 0.11f
+        val pulse = ((timeSec * 14f + i * 0.67f) % 1.0f)
+        val innerR = outerR * (0.46f + pulse * 0.22f)
+        val len = outerR * (0.24f + amt * 0.20f)
+        val cosA = cos(baseAngle)
+        val sinA = sin(baseAngle)
+        val start = Offset(cx + cosA * innerR, cy + sinA * innerR)
+        val end = Offset(cx + cosA * (innerR + len), cy + sinA * (innerR + len))
+        drawLine(
+            color = color.copy(alpha = amt * (0.35f + (i % 3) * 0.12f)),
+            start = start,
+            end = end,
+            strokeWidth = (2.2f + (i % 2) * 2.2f) * amt + 1f,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+/**
+ * Pulsing coral edge heartbeat vignette when player hull drops below 30%.
+ */
+internal fun DrawScope.drawLowHullVignette(
+    w: Float,
+    h: Float,
+    hpFraction: Float,
+    timeSec: Float,
+) {
+    if (hpFraction >= 0.30f) return
+    val severity = ((0.30f - hpFraction) / 0.30f).coerceIn(0f, 1f)
+    val heartbeat = (0.55f + 0.45f * sin(timeSec * (6.5f + severity * 5f))).coerceIn(0.2f, 1f)
+    val alpha = (0.14f + severity * 0.28f) * heartbeat
+    val maxDim = if (w > h) w else h
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(Color.Transparent, Color.Transparent, BerryCoral.copy(alpha = alpha)),
+            center = Offset(w * 0.5f, h * 0.5f),
+            radius = maxDim * 0.68f,
+        ),
+        topLeft = Offset.Zero,
+        size = Size(w, h),
+    )
 }

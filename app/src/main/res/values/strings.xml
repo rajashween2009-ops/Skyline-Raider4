@@ -112,4 +112,21 @@
     <string name="powerup_magnet">2x COINS %1$ds</string>
     <string name="result_endless_title">RUN COMPLETE</string>
     <string name="badges_done">DONE</string>
+    <string name="action_roll">ROLL</string>
+    <string name="cd_roll_button">Perform barrel roll dodge</string>
+    <string name="action_boss_rush">BOSS RUSH</string>
+    <string name="cd_boss_rush_button">Start 5-stage Boss Rush gauntlet</string>
+    <string name="boss_rush_stage_fmt">RUSH %1$d/5</string>
+    <string name="boss_rush_best_fmt">BEST %1$d/5</string>
+    <string name="boss_rush_time_fmt">%1$ds CLEAR</string>
+    <string name="action_ace">ACE 2x</string>
+    <string name="action_ace_off">ACE</string>
+    <string name="cd_ace_mode_toggle">Toggle Ace Hardcore difficulty</string>
+    <string name="ace_active_badge">ACE</string>
+    <string name="boss_warning_fmt">WARNING // %1$s</string>
+    <string name="streak_day_fmt">D%1$d</string>
+    <string name="streak_bonus_fmt">STREAK D%1$d (+%2$d)</string>
+    <string name="rank_label">RANK</string>
+    <string name="crit_hits_fmt">CRITS %1$d</string>
+    <string name="result_boss_rush_victory">GAUNTLET CLEARED</string>
 </resources>

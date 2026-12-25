@@ -108,6 +108,7 @@ fun LevelSelectScreen(
     onSelectWorld: (WorldId) -> Unit,
     onSelectLevel: (Int) -> Unit,
     onStartEndless: (WorldId) -> Unit,
+    onToggleAceMode: () -> Unit,
     onOpenDrones: () -> Unit,
     onOpenGarage: () -> Unit,
     onBackToMenu: () -> Unit,
@@ -406,6 +407,8 @@ fun LevelSelectScreen(
                             MapMissionNode(
                                 config = config,
                                 record = record,
+                                bestRank = progress.bestRanks[config.number],
+                                aceCleared = config.number in progress.aceClearedLevels,
                                 selected = config.number == focusedLevelNumber,
                                 onClick = {
                                     if (focusedLevelNumber == config.number && record.isUnlocked) {
@@ -512,15 +515,53 @@ fun LevelSelectScreen(
                                     }
                                 }
 
-                                Text(
-                                    text = focusedBrief.lootHint,
-                                    fontFamily = FredokaFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    color = SageGreenDeep,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = focusedBrief.lootHint,
+                                        fontFamily = FredokaFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        color = SageGreenDeep,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    val aceOn = progress.aceModeEnabled
+                                    val aceCd = stringResource(R.string.cd_ace_mode_toggle)
+                                    CartoonButton(
+                                        onClick = onToggleAceMode,
+                                        fillColor = if (aceOn) BerryCoral else CreamShadow,
+                                        shadowColor = if (aceOn) BerryCoralDeep else InkEspressoSoft,
+                                        cornerRadius = 11.dp,
+                                        lipHeight = 3.dp,
+                                        borderWidth = 2.dp,
+                                        contentPaddingHorizontal = 8.dp,
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .semantics { contentDescription = aceCd }
+                                            .testTag("ace_mode_toggle"),
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Whatshot,
+                                            null,
+                                            tint = if (aceOn) SunbeamGold else InkEspressoSoft,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(
+                                            text = if (aceOn) stringResource(R.string.action_ace) else stringResource(R.string.action_ace_off),
+                                            fontFamily = FredokaFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 11.sp,
+                                            color = if (aceOn) CreamHighlight else InkEspresso,
+                                        )
+                                    }
+                                }
 
                                 val bestEndless = progress.endlessBestScores[selectedWorld] ?: 0
                                 Row(
@@ -612,6 +653,8 @@ fun LevelSelectScreen(
 private fun MapMissionNode(
     config: LevelConfig,
     record: LevelRecord,
+    bestRank: com.example.game.data.MissionRank?,
+    aceCleared: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -624,7 +667,7 @@ private fun MapMissionNode(
         record.bestStars >= 3 -> SunbeamGold
         else -> CreamPanel
     }
-    val borderColor = if (selected) SunbeamGold else InkEspresso
+    val borderColor = if (selected) SunbeamGold else if (aceCleared) BerryCoralDeep else InkEspresso
     val borderW = if (selected) 3.5.dp else 2.5.dp
     val cd = if (unlocked) {
         stringResource(R.string.cd_level_unlocked, config.worldLevelNumber, config.title)
@@ -632,46 +675,87 @@ private fun MapMissionNode(
         stringResource(R.string.cd_level_locked, config.worldLevelNumber)
     }
 
-    Box(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(fill)
-            .border(borderW, borderColor, CircleShape)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = cd }
-            .testTag("level_card_${config.number}"),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!unlocked) {
-            Icon(Icons.Rounded.Lock, null, tint = InkEspressoSoft, modifier = Modifier.size(20.dp))
-        } else {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (config.hasMiniBoss) {
-                    Icon(Icons.Rounded.Whatshot, null, tint = CreamHighlight, modifier = Modifier.size(16.dp))
-                } else if (config.isBreather) {
-                    Icon(Icons.Rounded.CardGiftcard, null, tint = InkEspresso, modifier = Modifier.size(15.dp))
-                }
-                Text(
-                    text = "${config.worldLevelNumber}",
-                    fontFamily = FredokaFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (config.hasMiniBoss || config.isBreather) 13.sp else 16.sp,
-                    color = if (config.hasMiniBoss) CreamHighlight else InkEspresso,
-                    lineHeight = 14.sp,
-                )
-                if (record.bestStars > 0) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                        for (s in 1..record.bestStars.coerceAtMost(3)) {
-                            Icon(
-                                Icons.Rounded.Star,
-                                null,
-                                tint = if (record.bestStars >= 3) InkEspresso else SunbeamGold,
-                                modifier = Modifier.size(9.dp),
-                            )
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .background(fill)
+                .border(borderW, borderColor, CircleShape)
+                .clickable(onClick = onClick)
+                .semantics { contentDescription = cd }
+                .testTag("level_card_${config.number}"),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!unlocked) {
+                Icon(Icons.Rounded.Lock, null, tint = InkEspressoSoft, modifier = Modifier.size(20.dp))
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (config.hasMiniBoss) {
+                        Icon(Icons.Rounded.Whatshot, null, tint = CreamHighlight, modifier = Modifier.size(16.dp))
+                    } else if (config.isBreather) {
+                        Icon(Icons.Rounded.CardGiftcard, null, tint = InkEspresso, modifier = Modifier.size(15.dp))
+                    }
+                    Text(
+                        text = "${config.worldLevelNumber}",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (config.hasMiniBoss || config.isBreather) 13.sp else 16.sp,
+                        color = if (config.hasMiniBoss) CreamHighlight else InkEspresso,
+                        lineHeight = 14.sp,
+                    )
+                    if (record.bestStars > 0) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                            for (s in 1..record.bestStars.coerceAtMost(3)) {
+                                Icon(
+                                    Icons.Rounded.Star,
+                                    null,
+                                    tint = if (record.bestStars >= 3) InkEspresso else SunbeamGold,
+                                    modifier = Modifier.size(9.dp),
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+        if (unlocked && bestRank != null) {
+            val rankBg = when (bestRank) {
+                com.example.game.data.MissionRank.S -> SunbeamGold
+                com.example.game.data.MissionRank.A -> SageGreen
+                com.example.game.data.MissionRank.B -> SkyTeal
+                com.example.game.data.MissionRank.C -> CreamPanel
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 4.dp, y = (-4).dp)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(rankBg)
+                    .border(1.8.dp, InkEspresso, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = bestRank.label,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    color = InkEspresso,
+                    lineHeight = 10.sp,
+                )
+            }
+        }
+        if (unlocked && aceCleared) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = (-3).dp, y = (-3).dp)
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(BerryCoral)
+                    .border(1.5.dp, InkEspresso, CircleShape),
+            )
         }
     }
 }

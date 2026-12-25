@@ -89,6 +89,12 @@ data class ProgressSnapshot(
     val claimableAchievementsCount: Int = 0,
     val endlessBestScores: Map<WorldId, Int> = emptyMap(),
     val endlessBestSeconds: Int = 0,
+    val aceModeEnabled: Boolean = false,
+    val bestRanks: Map<Int, MissionRank> = emptyMap(),
+    val aceClearedLevels: Set<Int> = emptySet(),
+    val bossRushBestStage: Int = 0,
+    val bossRushBestSeconds: Int = 0,
+    val dailyStreakDays: Int = 0,
 ) {
     val effectiveStats: EffectiveDroneStats
         get() = RpgCatalog.computeEffectiveStats(
@@ -235,6 +241,39 @@ class LevelProgressStore(
         storage.putInt(KEY_DAILY_CLAIMED_DATE, dateKey)
         addCoins(DAILY_CHALLENGE_REWARD_COINS)
         return DAILY_CHALLENGE_REWARD_COINS
+    }
+
+    fun getDailyStreakDays(): Int = storage.getInt(KEY_DAILY_STREAK_DAYS, 0).coerceIn(0, 7)
+
+    /**
+     * Claims today's Daily Challenge with a 7-day escalating streak bonus.
+     * Consecutive YYYYMMDD days increment the streak (1..7); gaps reset to Day 1.
+     */
+    fun claimDailyChallengeWithStreak(dateKey: Int = LevelCatalog.todayDateKey()): Pair<Int, Int> {
+        if (isDailyCompletedToday(dateKey)) return getDailyStreakDays() to 0
+        val prevDate = storage.getInt(KEY_DAILY_CLAIMED_DATE, 0)
+        val prevStreak = getDailyStreakDays()
+        val nextStreak = if (isConsecutiveDateKey(prevDate, dateKey)) {
+            if (prevStreak >= 7) 1 else prevStreak + 1
+        } else {
+            1
+        }
+        storage.putInt(KEY_DAILY_CLAIMED_DATE, dateKey)
+        storage.putInt(KEY_DAILY_STREAK_DAYS, nextStreak)
+        val rewardCoins = DailyStreakCatalog.coinsForDay(nextStreak)
+        addCoins(rewardCoins)
+        return nextStreak to rewardCoins
+    }
+
+    private fun isConsecutiveDateKey(prevKey: Int, todayKey: Int): Boolean {
+        if (prevKey <= 0 || todayKey <= prevKey) return false
+        val cal = java.util.Calendar.getInstance()
+        cal.set(prevKey / 10000, ((prevKey / 100) % 100) - 1, prevKey % 100, 12, 0, 0)
+        cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        val expected = cal.get(java.util.Calendar.YEAR) * 10000 +
+            (cal.get(java.util.Calendar.MONTH) + 1) * 100 +
+            cal.get(java.util.Calendar.DAY_OF_MONTH)
+        return expected == todayKey
     }
 
     fun getUpgrades(): DroneUpgrades = DroneUpgrades(
@@ -450,6 +489,48 @@ class LevelProgressStore(
         return status.def
     }
 
+    // ---- Ace Hardcore, Mission Ranks & Boss Rush Persistence ----
+
+    fun isAceModeEnabled(): Boolean = storage.getBoolean(KEY_ACE_MODE, false)
+
+    fun setAceModeEnabled(enabled: Boolean) {
+        storage.putBoolean(KEY_ACE_MODE, enabled)
+    }
+
+    fun getBestRank(levelNumber: Int): MissionRank? =
+        MissionRank.fromOrdinalScore(storage.getInt(rankKey(levelNumber), 0))
+
+    fun isAceCleared(levelNumber: Int): Boolean =
+        storage.getBoolean(aceClearKey(levelNumber), false)
+
+    fun recordRankAndAce(levelNumber: Int, rank: MissionRank, isAce: Boolean) {
+        val prev = getBestRank(levelNumber)
+        if (prev == null || rank.ordinalScore > prev.ordinalScore) {
+            storage.putInt(rankKey(levelNumber), rank.ordinalScore)
+        }
+        if (isAce) {
+            storage.putBoolean(aceClearKey(levelNumber), true)
+        }
+    }
+
+    fun getBossRushBestStage(): Int = storage.getInt(KEY_BOSS_RUSH_STAGE, 0).coerceIn(0, 5)
+
+    fun getBossRushBestSeconds(): Int = storage.getInt(KEY_BOSS_RUSH_BEST_SEC, 0).coerceAtLeast(0)
+
+    fun recordBossRushRun(stageReached: Int, completedAll: Boolean, seconds: Int): Boolean {
+        val clamped = stageReached.coerceIn(0, 5)
+        if (clamped > getBossRushBestStage()) {
+            storage.putInt(KEY_BOSS_RUSH_STAGE, clamped)
+        }
+        if (!completedAll) return false
+        val prevSec = getBossRushBestSeconds()
+        val isNewBest = prevSec == 0 || seconds < prevSec
+        if (isNewBest && seconds > 0) {
+            storage.putInt(KEY_BOSS_RUSH_BEST_SEC, seconds)
+        }
+        return isNewBest
+    }
+
     fun snapshot(dateKey: Int = LevelCatalog.todayDateKey()): ProgressSnapshot {
         val total = getTotalStars()
         val unlockedWorlds = WorldId.entries.filter { total >= it.starsRequired }.toSet()
@@ -464,6 +545,12 @@ class LevelProgressStore(
         val skills = getUnlockedSkillIds()
         val achievementList = evaluateAchievements()
         val endlessMap = WorldId.entries.associateWith { getEndlessBestScore(it) }
+        val rankMap = mutableMapOf<Int, MissionRank>()
+        val aceSet = mutableSetOf<Int>()
+        for (i in 1..LevelCatalog.TOTAL_LEVELS) {
+            getBestRank(i)?.let { rankMap[i] = it }
+            if (isAceCleared(i)) aceSet.add(i)
+        }
         return ProgressSnapshot(
             records = list,
             totalStars = total,
@@ -486,6 +573,12 @@ class LevelProgressStore(
             claimableAchievementsCount = achievementList.count { it.canClaim },
             endlessBestScores = endlessMap,
             endlessBestSeconds = getEndlessBestSecondsOverall(),
+            aceModeEnabled = isAceModeEnabled(),
+            bestRanks = rankMap,
+            aceClearedLevels = aceSet,
+            bossRushBestStage = getBossRushBestStage(),
+            bossRushBestSeconds = getBossRushBestSeconds(),
+            dailyStreakDays = getDailyStreakDays(),
         )
     }
 
@@ -515,9 +608,15 @@ class LevelProgressStore(
         private const val KEY_BOSSES_DEFEATED = "ach_bosses_defeated"
         private const val KEY_ENDLESS_BEST_SEC = "endless_best_seconds"
         private const val KEY_CLAIMED_ACHIEVEMENTS = "ach_claimed_ids"
+        private const val KEY_ACE_MODE = "pref_ace_mode_enabled"
+        private const val KEY_BOSS_RUSH_STAGE = "boss_rush_best_stage"
+        private const val KEY_BOSS_RUSH_BEST_SEC = "boss_rush_best_seconds"
+        private const val KEY_DAILY_STREAK_DAYS = "daily_streak_days"
 
         private fun starsKey(level: Int) = "level_${level}_stars"
         private fun scoreKey(level: Int) = "level_${level}_best_score"
+        private fun rankKey(level: Int) = "level_${level}_best_rank"
+        private fun aceClearKey(level: Int) = "level_${level}_ace_cleared"
         private fun worldUnlockedKey(world: WorldId) = "world_${world.index}_unlocked_level"
         private fun endlessScoreKey(world: WorldId) = "endless_best_score_${world.index}"
     }

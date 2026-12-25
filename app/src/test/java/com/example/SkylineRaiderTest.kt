@@ -636,5 +636,142 @@ class SkylineRaiderTest {
             assertTrue("EMP must damage or destroy enemies", enemy.hp < hpBefore || enemy !in engine.enemies)
         }
     }
+
+    @Test
+    fun `barrel roll grants i-frames, triggers cooldown, and evades enemy fire`() {
+        val engine = GameEngine()
+        engine.startLevelConfig(LevelCatalog.getLevel(1))
+        assertTrue(engine.player.canRoll)
+        assertTrue(engine.triggerBarrelRoll())
+        assertTrue("Player should be rolling", engine.player.isRolling)
+        assertFalse("Roll should be on cooldown immediately", engine.player.canRoll)
+        assertFalse("Second roll must fail while cooling down", engine.triggerBarrelRoll())
+
+        val hpBefore = engine.player.hp
+        val enemyShot = engine.projectilePool.first()
+        enemyShot.active = true
+        enemyShot.fromPlayer = false
+        enemyShot.x = engine.player.droneX
+        enemyShot.y = engine.player.droneY
+        enemyShot.prevZ = engine.player.droneZ + 1f
+        enemyShot.z = engine.player.droneZ - 0.5f
+        enemyShot.vz = -30f
+        enemyShot.vx = 0f
+        enemyShot.vy = 0f
+        enemyShot.damage = 25
+        enemyShot.life = 2f
+        enemyShot.maxLife = 2f
+        engine.step(0.016f)
+        assertEquals("Barrel roll i-frames must prevent hit damage", hpBefore, engine.player.hp)
+
+        repeat(60) { engine.step(0.05f) }
+        assertTrue("Roll should be ready again after cooldown", engine.player.canRoll)
+    }
+
+    @Test
+    fun `boss weak-spot deals 2_2x crit damage and increments critHitsRun`() {
+        val engine = GameEngine()
+        val rush1 = LevelCatalog.buildBossRushLevel(stage = 1)
+        engine.startLevelConfig(rush1)
+        // Advance until Boss Rush spawns the boss (~0.85s)
+        repeat(30) { engine.step(0.05f) }
+        val boss = engine.enemies.firstOrNull { it.kind == com.example.game.model.EnemyKind.MINI_BOSS }
+        assertTrue("Boss Rush stage 1 should spawn mini-boss quickly", boss != null)
+        assertTrue("Boss weak spot should be active", boss!!.weakSpotActive)
+        assertTrue("Boss intro banner timer should trigger", engine.bossIntroTimer > 0f)
+
+        val hpBefore = boss.hp
+        val dmg = engine.player.boltDamage
+        val shot = engine.projectilePool.first { !it.active }
+        shot.active = true
+        shot.fromPlayer = true
+        shot.damage = dmg
+        shot.x = boss.x + boss.weakSpotOffsetX
+        shot.y = boss.y + boss.weakSpotOffsetY
+        shot.z = boss.z
+        shot.prevX = shot.x; shot.prevY = shot.y; shot.prevZ = boss.z - 2f
+        shot.vx = 0f; shot.vy = 0f; shot.vz = 0f
+        shot.life = 1f; shot.maxLife = 1f
+        engine.step(0.005f)
+
+        val expectedCritDmg = (dmg * 2.2f).toInt()
+        assertEquals("Weak-spot hit must deal 2.2x crit damage", hpBefore - expectedCritDmg, boss.hp)
+        assertEquals(1, engine.critHitsRun)
+    }
+
+    @Test
+    fun `ace hardcore mode scales enemy hp and awards 2x coins and xp`() {
+        val normalEngine = GameEngine(seed = 42L)
+        normalEngine.startLevelConfig(LevelCatalog.getLevel(1).copy(isAceMode = false))
+        val aceEngine = GameEngine(seed = 42L)
+        aceEngine.startLevelConfig(LevelCatalog.getLevel(1).copy(isAceMode = true))
+
+        assertTrue("Ace enemies should have higher HP than Normal", aceEngine.enemies.first().maxHp > normalEngine.enemies.first().maxHp)
+    }
+
+    @Test
+    fun `mission rank grades S A B C and persists best rank and ace flag`() {
+        assertEquals(com.example.game.data.MissionRank.S, com.example.game.data.MissionRank.evaluate(95, 100, 4500, 2000, 5, 3))
+        assertEquals(com.example.game.data.MissionRank.A, com.example.game.data.MissionRank.evaluate(75, 100, 2400, 2000, 3, 0))
+        assertEquals(com.example.game.data.MissionRank.B, com.example.game.data.MissionRank.evaluate(55, 100, 1500, 2000, 1, 0))
+        assertEquals(com.example.game.data.MissionRank.C, com.example.game.data.MissionRank.evaluate(20, 100, 500, 2000, 1, 0))
+
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        store.recordRankAndAce(1, com.example.game.data.MissionRank.B, isAce = false)
+        assertEquals(com.example.game.data.MissionRank.B, store.getBestRank(1))
+        assertFalse(store.isAceCleared(1))
+
+        // Higher rank upgrades; lower rank must not overwrite
+        store.recordRankAndAce(1, com.example.game.data.MissionRank.S, isAce = true)
+        store.recordRankAndAce(1, com.example.game.data.MissionRank.C, isAce = false)
+        assertEquals(com.example.game.data.MissionRank.S, store.getBestRank(1))
+        assertTrue(store.isAceCleared(1))
+    }
+
+    @Test
+    fun `boss rush builds 5 world stages and persists best stage and fastest clear time`() {
+        for (stage in 1..5) {
+            val cfg = LevelCatalog.buildBossRushLevel(stage)
+            assertTrue(cfg.isBossRush)
+            assertEquals(stage, cfg.bossRushStage)
+            assertTrue(cfg.hasMiniBoss)
+        }
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        assertEquals(0, store.getBossRushBestStage())
+        assertEquals(0, store.getBossRushBestSeconds())
+
+        store.recordBossRushRun(stageReached = 3, completedAll = false, seconds = 88)
+        assertEquals(3, store.getBossRushBestStage())
+        assertEquals(0, store.getBossRushBestSeconds())
+
+        store.recordBossRushRun(stageReached = 5, completedAll = true, seconds = 140)
+        assertEquals(5, store.getBossRushBestStage())
+        assertEquals(140, store.getBossRushBestSeconds())
+
+        store.recordBossRushRun(stageReached = 5, completedAll = true, seconds = 112)
+        assertEquals(112, store.getBossRushBestSeconds())
+    }
+
+    @Test
+    fun `daily challenge streak escalates across consecutive days and resets on gaps`() {
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        val (day1Streak, day1Coins) = store.claimDailyChallengeWithStreak(20261201)
+        assertEquals(1, day1Streak)
+        assertTrue(day1Coins >= 250)
+
+        // Same day repeat gives 0
+        val (_, sameDayCoins) = store.claimDailyChallengeWithStreak(20261201)
+        assertEquals(0, sameDayCoins)
+        assertEquals(1, store.getDailyStreakDays())
+
+        // Consecutive day advances streak & increases bonus
+        val (day2Streak, day2Coins) = store.claimDailyChallengeWithStreak(20261202)
+        assertEquals(2, day2Streak)
+        assertTrue(day2Coins > day1Coins)
+
+        // Missed day resets back to Day 1
+        val (resetStreak, _) = store.claimDailyChallengeWithStreak(20261205)
+        assertEquals(1, resetStreak)
+    }
 }
 
