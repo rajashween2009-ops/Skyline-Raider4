@@ -38,6 +38,8 @@ import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -276,9 +278,11 @@ private fun UpgradesContent(
     coins: Int,
     onBuyUpgrade: (UpgradeType) -> Unit,
 ) {
+    val rofBonusPct = (((1f / stats.fireIntervalScale) - 1f) * 100f).toInt().coerceAtLeast(0)
+    val agiBonusPct = ((stats.agilityScale - 1f) * 100f).toInt().coerceAtLeast(0)
     Row(
         modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         UpgradeCard(
@@ -295,8 +299,8 @@ private fun UpgradesContent(
             tag = "buy_upgrade_armour",
         )
         UpgradeCard(
-            title = "FIREPOWER",
-            subtitle = "Bolt Damage",
+            title = "DAMAGE",
+            subtitle = "Bolt Power",
             statText = "${stats.boltDamage} DMG",
             level = upgrades.firepowerLevel,
             icon = Icons.Rounded.LocalFireDepartment,
@@ -308,9 +312,22 @@ private fun UpgradesContent(
             tag = "buy_upgrade_firepower",
         )
         UpgradeCard(
+            title = "FIRE RATE",
+            subtitle = "Blaster Speed",
+            statText = "+$rofBonusPct% ROF",
+            level = upgrades.fireRateLevel,
+            icon = Icons.Rounded.Timer,
+            accent = BerryCoral,
+            accentDeep = BerryCoralDeep,
+            coins = coins,
+            onBuy = { onBuyUpgrade(UpgradeType.FIRE_RATE) },
+            modifier = Modifier.weight(1f),
+            tag = "buy_upgrade_firerate",
+        )
+        UpgradeCard(
             title = "BOOST",
-            subtitle = "Duration / Cooldown",
-            statText = "${"%.1f".format(stats.boostDuration)}s / ${"%.1f".format(stats.boostCooldown)}s",
+            subtitle = "Dur / Cooldown",
+            statText = "${"%.1f".format(stats.boostDuration)}s/${"%.1f".format(stats.boostCooldown)}s",
             level = upgrades.boostLevel,
             icon = Icons.Rounded.Bolt,
             accent = SkyTeal,
@@ -319,6 +336,19 @@ private fun UpgradesContent(
             onBuy = { onBuyUpgrade(UpgradeType.BOOST) },
             modifier = Modifier.weight(1f),
             tag = "buy_upgrade_boost",
+        )
+        UpgradeCard(
+            title = "HANDLING",
+            subtitle = "Turn & Drift",
+            statText = "+$agiBonusPct% AGI",
+            level = upgrades.handlingLevel,
+            icon = Icons.Rounded.Tune,
+            accent = SunbeamGold,
+            accentDeep = SunbeamGoldDeep,
+            coins = coins,
+            onBuy = { onBuyUpgrade(UpgradeType.HANDLING) },
+            modifier = Modifier.weight(1f),
+            tag = "buy_upgrade_handling",
         )
     }
 }
@@ -343,42 +373,66 @@ private fun UpgradeCard(
     CartoonPanel(
         fillColor = CreamPanel,
         shadowColor = CreamShadow,
-        cornerRadius = 20.dp,
-        lipHeight = 6.dp,
+        cornerRadius = 18.dp,
+        lipHeight = 5.dp,
         modifier = modifier.height(250.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(horizontal = 10.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(accent)
                     .border(2.5.dp, InkEspresso, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, null, tint = CreamHighlight, modifier = Modifier.size(26.dp))
+                Icon(icon, null, tint = CreamHighlight, modifier = Modifier.size(23.dp))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = InkEspresso)
-                Text(subtitle, fontFamily = FredokaFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = InkEspressoSoft)
+                Text(
+                    title,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = InkEspresso,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    subtitle,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    color = InkEspressoSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Spacer(Modifier.height(4.dp))
-                Text(statText, fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = accentDeep)
+                Text(
+                    statText,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = accentDeep,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (pip in 1..DroneUpgrades.MAX_LEVEL) {
                     Box(
                         modifier = Modifier
-                            .width(24.dp)
-                            .height(10.dp)
+                            .width(16.dp)
+                            .height(9.dp)
                             .clip(CircleShape)
                             .background(if (pip <= level) accent else CreamShadow)
-                            .border(2.dp, InkEspresso, CircleShape),
+                            .border(1.8.dp, InkEspresso, CircleShape),
                     )
                 }
             }
@@ -387,20 +441,21 @@ private fun UpgradeCard(
                 enabled = canAfford,
                 fillColor = if (nextCost == null) SageGreen else SunbeamGold,
                 shadowColor = if (nextCost == null) SageGreenDeep else SunbeamGoldDeep,
-                cornerRadius = 14.dp,
+                cornerRadius = 13.dp,
                 lipHeight = 4.dp,
-                borderWidth = 2.5.dp,
+                borderWidth = 2.2.dp,
+                contentPaddingHorizontal = 8.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
                     .testTag(tag),
             ) {
                 if (nextCost == null) {
-                    Text(stringResource(R.string.action_maxed), fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = InkEspresso)
+                    Text(stringResource(R.string.action_maxed), fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = InkEspresso)
                 } else {
-                    Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("$nextCost", fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = InkEspresso)
+                    Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("$nextCost", fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = InkEspresso)
                 }
             }
         }
@@ -845,44 +900,127 @@ private fun SkinCard(
     onAction: () -> Unit,
 ) {
     val canBuy = owned || coins >= skin.costCoins
+    val rofPct = (((1f / skin.fireIntervalScale) - 1f) * 100f).toInt().coerceAtLeast(0)
+    val agiPct = ((skin.agilityScale - 1f) * 100f).toInt().coerceAtLeast(0)
+    val tierColor = when (skin.tierLabel) {
+        "APEX" -> BerryCoral
+        "MK-V" -> SageGreen
+        "MK-IV" -> SkyTeal
+        "MK-III" -> TangerinePop
+        "MK-II" -> SunbeamGold
+        else -> CreamShadow
+    }
+    val tierTextColor = if (skin.tierLabel == "MK-I" || skin.tierLabel == "MK-II") InkEspresso else CreamHighlight
+
     CartoonPanel(
         fillColor = if (equipped) SageGreen.copy(alpha = 0.25f) else CreamPanel,
         shadowColor = if (equipped) SageGreenDeep else CreamShadow,
         cornerRadius = 16.dp,
         lipHeight = 4.dp,
         modifier = Modifier
-            .height(126.dp)
+            .height(166.dp)
             .testTag("skin_card_${skin.id}"),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(horizontal = 11.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(skin.podColor)
-                        .border(2.5.dp, InkEspresso, CircleShape),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(11.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .background(skin.laserColor)
-                            .border(1.5.dp, InkEspresso, CircleShape)
-                            .align(Alignment.Center),
+                            .background(skin.podColor)
+                            .border(2.5.dp, InkEspresso, CircleShape),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(11.dp)
+                                .clip(CircleShape)
+                                .background(skin.laserColor)
+                                .border(1.5.dp, InkEspresso, CircleShape)
+                                .align(Alignment.Center),
+                        )
+                    }
+                    Column {
+                        Text(
+                            skin.name,
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = InkEspresso,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            skin.tagline,
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp,
+                            color = InkEspressoSoft,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(tierColor)
+                        .border(1.8.dp, InkEspresso, CircleShape)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = skin.tierLabel,
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        color = tierTextColor,
                     )
                 }
-                Column {
-                    Text(skin.name, fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = InkEspresso)
-                    Text(skin.tagline, fontFamily = FredokaFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, color = InkEspressoSoft, maxLines = 1)
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    DroneStatTag(
+                        text = if (skin.hpBonus > 0) "+${skin.hpBonus} HP" else "BASE HP",
+                        tint = SageGreenDeep,
+                        modifier = Modifier.weight(1f),
+                    )
+                    DroneStatTag(
+                        text = if (skin.damageBonus > 0) "+${skin.damageBonus} DMG" else "BASE DMG",
+                        tint = TangerineDeep,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    DroneStatTag(
+                        text = if (rofPct > 0) "+$rofPct% ROF" else "BASE ROF",
+                        tint = BerryCoralDeep,
+                        modifier = Modifier.weight(1f),
+                    )
+                    DroneStatTag(
+                        text = if (skin.boostDurationBonus > 0f) "+${"%.1f".format(skin.boostDurationBonus)}s · +$agiPct%" else "BASE BST",
+                        tint = SkyTealDeep,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
@@ -922,5 +1060,31 @@ private fun SkinCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DroneStatTag(
+    text: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(CreamHighlight)
+            .border(1.4.dp, CreamShadow, RoundedCornerShape(7.dp))
+            .padding(horizontal = 5.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            fontFamily = FredokaFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.5.sp,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

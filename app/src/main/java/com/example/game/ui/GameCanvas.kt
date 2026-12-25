@@ -137,9 +137,28 @@ fun GameCanvas(
                 drawWorldFloor(palette, world, w, h, centerX, horizonY, focal, engine.player.camX, engine.player.camY, engine.worldScrollDistance)
             }
 
+            val lighting = lightingForWorld(world, isCartoon)
+            drawCorridorAmbientOcclusion(lighting, w, h, horizonY)
+
             propSortBuffer.clear()
             for (i in 0 until engine.canyonProps.size) propSortBuffer.add(engine.canyonProps[i])
             sortPropsFarToNear(propSortBuffer)
+            // First pass: ray-projected ground shadows, contact AO & floor reflections (far to near)
+            for (i in 0 until propSortBuffer.size) {
+                drawBuildingRayShadowAndAO(
+                    prop = propSortBuffer[i],
+                    lighting = lighting,
+                    world = world,
+                    isCartoon = isCartoon,
+                    centerX = centerX,
+                    horizonY = horizonY,
+                    focal = focal,
+                    camX = engine.player.camX,
+                    camY = engine.player.camY,
+                    path = reusableRoofPath,
+                )
+            }
+            // Second pass: 3D perspective buildings with AO creases & glass reflections (far to near)
             for (i in 0 until propSortBuffer.size) {
                 drawBuilding3D(
                     prop = propSortBuffer[i],
@@ -195,8 +214,8 @@ fun GameCanvas(
                 )
             }
 
-            // Ground shadow underneath the player's third-person drone
-            drawPlayerDroneShadow(engine.player, centerX, horizonY, focal, engine.player.camX, engine.player.camY, isCartoon)
+            // Ray-projected shadow + contact AO + live thruster reflection underneath the player's drone
+            drawPlayerDroneLighting(engine.player, activeSkin, lighting, centerX, horizonY, focal, engine.player.camX, engine.player.camY, isCartoon)
 
             enemySortBuffer.clear()
             for (i in 0 until engine.enemies.size) enemySortBuffer.add(engine.enemies[i])
@@ -206,7 +225,7 @@ fun GameCanvas(
                 val e = enemySortBuffer[i]
                 if (e.z <= engine.player.droneZ) continue
                 if (e.kind != EnemyKind.TURRET) {
-                    drawEnemyShadow(e, isCartoon, centerX, horizonY, focal, engine.player.camX, engine.player.camY)
+                    drawEnemyRayShadow(e, lighting, centerX, horizonY, focal, engine.player.camX, engine.player.camY)
                 }
                 val isLocked = engine.player.lockedEnemyId == e.id
                 when (e.kind) {
@@ -233,7 +252,7 @@ fun GameCanvas(
                 val e = enemySortBuffer[i]
                 if (e.z > engine.player.droneZ) continue
                 if (e.kind != EnemyKind.TURRET) {
-                    drawEnemyShadow(e, isCartoon, centerX, horizonY, focal, engine.player.camX, engine.player.camY)
+                    drawEnemyRayShadow(e, lighting, centerX, horizonY, focal, engine.player.camX, engine.player.camY)
                 }
                 val isLocked = engine.player.lockedEnemyId == e.id
                 when (e.kind) {

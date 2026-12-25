@@ -446,4 +446,79 @@ class SkylineRaiderTest {
         engine.step(0.016f)
         assertTrue("Inside visible obstacle box should damage drone", engine.player.hp < hpBeforeSafePass)
     }
+
+    @Test
+    fun `drones scale strictly stronger with price and apply stats to effectiveStats`() {
+        val skins = DroneSkinCatalog.ALL_SKINS
+        assertEquals(6, skins.size)
+        for (i in 1 until skins.size) {
+            val prev = skins[i - 1]
+            val curr = skins[i]
+            assertTrue("${curr.name} should cost more than ${prev.name}", curr.costCoins > prev.costCoins)
+            assertTrue("${curr.name} HP bonus should exceed ${prev.name}", curr.hpBonus > prev.hpBonus)
+            assertTrue("${curr.name} damage bonus should exceed ${prev.name}", curr.damageBonus > prev.damageBonus)
+            assertTrue("${curr.name} fire rate should be faster than ${prev.name}", curr.fireIntervalScale < prev.fireIntervalScale)
+            assertTrue("${curr.name} boost bonus should exceed ${prev.name}", curr.boostDurationBonus > prev.boostDurationBonus)
+            assertTrue("${curr.name} agility should exceed ${prev.name}", curr.agilityScale > prev.agilityScale)
+        }
+
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        val baseStats = store.snapshot().effectiveStats
+        store.addCoins(2000)
+        assertTrue(store.buyOrEquipSkin("crimson_apex"))
+        val apexStats = store.snapshot().effectiveStats
+        assertEquals(baseStats.maxHp + 105, apexStats.maxHp)
+        assertEquals(baseStats.boltDamage + 19, apexStats.boltDamage)
+        assertTrue(apexStats.fireIntervalScale < baseStats.fireIntervalScale)
+        assertTrue(apexStats.boostDuration > baseStats.boostDuration)
+        assertTrue(apexStats.agilityScale > baseStats.agilityScale)
+    }
+
+    @Test
+    fun `all five upgrade types persist max at 5 and affect effectiveStats`() {
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        store.addCoins(10000)
+        for (type in UpgradeType.entries) {
+            repeat(4) { assertTrue("Should buy $type upgrade", store.buyUpgrade(type)) }
+            assertFalse("$type should be maxed at 5", store.buyUpgrade(type))
+        }
+        val upgrades = store.getUpgrades()
+        assertEquals(5, upgrades.armourLevel)
+        assertEquals(5, upgrades.firepowerLevel)
+        assertEquals(5, upgrades.fireRateLevel)
+        assertEquals(5, upgrades.boostLevel)
+        assertEquals(5, upgrades.handlingLevel)
+
+        val stats = store.snapshot().effectiveStats
+        assertTrue(stats.maxHp >= 200)
+        assertTrue(stats.boltDamage >= 28)
+        assertTrue(stats.fireIntervalScale < 0.75f)
+        assertTrue(stats.boostDuration > 4.0f)
+        assertTrue(stats.agilityScale > 1.3f)
+    }
+
+    @Test
+    fun `levels and bosses have increased toughness and enemy hp scaling`() {
+        val desertBoss = LevelCatalog.getLevel(10)
+        val neonBoss = LevelCatalog.getLevel(20)
+        val snowBoss = LevelCatalog.getLevel(30)
+        assertTrue("Desert boss HP should be >= 1000", desertBoss.bossHp >= 1000)
+        assertTrue("Neon boss HP should exceed Desert boss", neonBoss.bossHp > desertBoss.bossHp)
+        assertTrue("Snow boss HP should exceed Neon boss", snowBoss.bossHp > neonBoss.bossHp)
+
+        val engine = GameEngine()
+        engine.startLevelConfig(LevelCatalog.getLevel(1))
+        repeat(40) { engine.step(0.05f) }
+        assertTrue("Desert Lv1 should spawn tougher enemies", engine.enemies.isNotEmpty())
+        assertTrue("Base scout HP should be >= 68", engine.enemies.first().maxHp >= 68)
+
+        val engineHigh = GameEngine()
+        engineHigh.startLevelConfig(LevelCatalog.getLevel(25))
+        repeat(40) { engineHigh.step(0.05f) }
+        assertTrue("Snow world enemies should be significantly tougher", engineHigh.enemies.isNotEmpty())
+        assertTrue(
+            "Snow world enemy HP should exceed Desert Lv1",
+            engineHigh.enemies.maxOf { it.maxHp } > engine.enemies.maxOf { it.maxHp },
+        )
+    }
 }

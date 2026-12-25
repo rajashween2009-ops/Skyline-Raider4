@@ -315,12 +315,47 @@ internal fun DrawScope.drawBuilding3D(
         )
     }
 
+    // Ambient Occlusion base skirt + diagonal fresnel glass/sky reflection sweep on close buildings
+    if (z < 92f && screenW >= 14f && screenH >= 20f) {
+        val leftX = min(fxInner, fxOuter)
+        val aoH = (screenH * 0.20f).coerceIn(6f, 44f)
+        drawRect(
+            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors = listOf(Color.Transparent, (if (isCartoon) InkEspresso else Color.Black).copy(alpha = alpha * (1f - fogT) * 0.28f)),
+                startY = fyBase - aoH,
+                endY = fyBase,
+            ),
+            topLeft = Offset(leftX, fyBase - aoH),
+            size = Size(screenW, aoH),
+        )
+        // Subtle moving reflection band reacting to camera X parallax
+        val shift = ((camX * 0.04f + prop.colorIndex * 0.17f) % 1f).let { if (it < 0f) it + 1f else it }
+        val sheenX1 = leftX + screenW * (0.12f + shift * 0.42f)
+        val sheenAlpha = alpha * (1f - fogT) * (if (world == WorldId.NEON_CITY) 0.20f else if (world == WorldId.SNOWY_MOUNTAINS) 0.18f else 0.11f)
+        val sheenTint = if (world == WorldId.NEON_CITY) winAccent else CreamHighlight
+        drawLine(
+            color = sheenTint.copy(alpha = sheenAlpha),
+            start = Offset(sheenX1, fyTop + screenH * 0.08f),
+            end = Offset((sheenX1 + screenW * 0.18f).coerceAtMost(leftX + screenW - 2f), fyBase - screenH * 0.22f),
+            strokeWidth = (screenW * 0.14f).coerceIn(3f, 18f),
+            cap = StrokeCap.Round,
+        )
+    }
+
     // Crisp outer outline on front face
     if (outlineW > 0.8f) {
         drawPath(frontPath, outlineColor, style = Stroke(outlineW, join = StrokeJoin.Round))
     }
 
-    // Highlight corner ridge between front & side for sharp 3D depth separation
+    // Soft corner crease AO darkening + crisp corner ridge separating front & side planes
+    if (z < 76f) {
+        drawLine(
+            color = (if (isCartoon) InkEspresso else Color.Black).copy(alpha = alpha * (1f - fogT) * 0.22f),
+            start = Offset(fxInner, fyInnerTop),
+            end = Offset(fxInner, fyBase),
+            strokeWidth = (outlineW * 2.8f).coerceAtLeast(3f),
+        )
+    }
     val ridgeCol = if (world == WorldId.NEON_CITY) winAccent.copy(alpha = alpha * (0.78f - fogT * 0.55f)) else outlineColor
     drawLine(ridgeCol, Offset(fxInner, fyInnerTop), Offset(fxInner, fyBase), strokeWidth = (outlineW * 0.95f).coerceAtLeast(1f))
 

@@ -164,21 +164,22 @@ object RpgCatalog {
         upgrades: DroneUpgrades,
         unlockedSkillIds: Set<String>,
         loadout: GearLoadout,
+        droneSkin: com.example.game.assets.DroneSkin = com.example.game.assets.DroneSkinCatalog.getById("vanguard"),
     ): EffectiveDroneStats {
         val weapon = gearById(loadout.weaponId) ?: gearById(STARTER_WEAPON_ID)!!
         val wings = gearById(loadout.wingsId) ?: gearById(STARTER_WINGS_ID)!!
         val core = gearById(loadout.coreId) ?: gearById(STARTER_CORE_ID)!!
 
-        var maxHp = upgrades.maxHp + core.maxHpBonus
-        var damage = upgrades.boltDamage + weapon.damageBonus
-        var fireScale = weapon.fireRateScale
-        var boostDur = upgrades.boostDuration + wings.boostDurationBonus
+        var maxHp = upgrades.maxHp + core.maxHpBonus + droneSkin.hpBonus
+        var damage = upgrades.boltDamage + weapon.damageBonus + droneSkin.damageBonus
+        var fireScale = upgrades.fireIntervalScale * weapon.fireRateScale * droneSkin.fireIntervalScale
+        var boostDur = upgrades.boostDuration + wings.boostDurationBonus + droneSkin.boostDurationBonus
         var boostCd = upgrades.boostCooldown * wings.boostCooldownScale
         var regen = 0f
         var dmgTakenScale = 1f
         var graceBonus = 0f
         var lockBonus = 0f
-        var agility = 1f
+        var agility = upgrades.agilityScale * droneSkin.agilityScale
         var xpMult = 1f + core.xpBonusPct
         var coinMult = 1f + core.coinBonusPct
 
@@ -198,20 +199,20 @@ object RpgCatalog {
         if ("ace_vent" in unlockedSkillIds) boostCd *= 0.78f
         if ("ace_magnet" in unlockedSkillIds) {
             lockBonus = 0.045f
-            agility = 1.22f
+            agility *= 1.22f
         }
 
         return EffectiveDroneStats(
             maxHp = maxHp.coerceAtLeast(100),
             boltDamage = damage.coerceAtLeast(12),
-            fireIntervalScale = fireScale.coerceIn(0.55f, 1.1f),
-            boostDuration = boostDur.coerceIn(2.0f, 8.0f),
-            boostCooldown = boostCd.coerceIn(2.2f, 6.5f),
+            fireIntervalScale = fireScale.coerceIn(0.42f, 1.1f),
+            boostDuration = boostDur.coerceIn(2.0f, 9.5f),
+            boostCooldown = boostCd.coerceIn(2.0f, 6.5f),
             hpRegenPerSec = regen,
             damageTakenScale = dmgTakenScale,
             damageGraceBonus = graceBonus,
             lockAssistBonus = lockBonus,
-            agilityScale = agility,
+            agilityScale = agility.coerceIn(0.9f, 2.0f),
             xpMultiplier = xpMult,
             coinMultiplier = coinMult,
         )

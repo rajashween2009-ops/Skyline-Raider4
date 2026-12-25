@@ -8,13 +8,17 @@ import com.example.game.assets.WorldId
 enum class UpgradeType(val title: String, val key: String) {
     ARMOUR("Armour", "upgrade_armour"),
     FIREPOWER("Firepower", "upgrade_firepower"),
+    FIRE_RATE("Fire Rate", "upgrade_firerate"),
     BOOST("Boost", "upgrade_boost"),
+    HANDLING("Handling", "upgrade_handling"),
 }
 
 data class DroneUpgrades(
     val armourLevel: Int = 1,
     val firepowerLevel: Int = 1,
     val boostLevel: Int = 1,
+    val fireRateLevel: Int = 1,
+    val handlingLevel: Int = 1,
 ) {
     val maxHp: Int get() = 100 + (armourLevel - 1) * 25
     val boltDamage: Int get() = when (firepowerLevel) {
@@ -24,13 +28,17 @@ data class DroneUpgrades(
         4 -> 23
         else -> 28
     }
+    val fireIntervalScale: Float get() = (1f - (fireRateLevel - 1) * 0.07f).coerceAtLeast(0.72f)
     val boostDuration: Float get() = 2.4f + (boostLevel - 1) * 0.525f
     val boostCooldown: Float get() = (6.0f - (boostLevel - 1) * 0.625f).coerceAtLeast(3.5f)
+    val agilityScale: Float get() = 1f + (handlingLevel - 1) * 0.08f
 
     fun levelOf(type: UpgradeType): Int = when (type) {
         UpgradeType.ARMOUR -> armourLevel
         UpgradeType.FIREPOWER -> firepowerLevel
+        UpgradeType.FIRE_RATE -> fireRateLevel
         UpgradeType.BOOST -> boostLevel
+        UpgradeType.HANDLING -> handlingLevel
     }
 
     companion object {
@@ -78,7 +86,12 @@ data class ProgressSnapshot(
     val equippedLoadout: GearLoadout = GearLoadout(),
 ) {
     val effectiveStats: EffectiveDroneStats
-        get() = RpgCatalog.computeEffectiveStats(upgrades, unlockedSkillIds, equippedLoadout)
+        get() = RpgCatalog.computeEffectiveStats(
+            upgrades = upgrades,
+            unlockedSkillIds = unlockedSkillIds,
+            loadout = equippedLoadout,
+            droneSkin = DroneSkinCatalog.getById(selectedSkinId),
+        )
 }
 
 data class XpGainResult(
@@ -223,6 +236,8 @@ class LevelProgressStore(
         armourLevel = storage.getInt(UpgradeType.ARMOUR.key, 1).coerceIn(1, DroneUpgrades.MAX_LEVEL),
         firepowerLevel = storage.getInt(UpgradeType.FIREPOWER.key, 1).coerceIn(1, DroneUpgrades.MAX_LEVEL),
         boostLevel = storage.getInt(UpgradeType.BOOST.key, 1).coerceIn(1, DroneUpgrades.MAX_LEVEL),
+        fireRateLevel = storage.getInt(UpgradeType.FIRE_RATE.key, 1).coerceIn(1, DroneUpgrades.MAX_LEVEL),
+        handlingLevel = storage.getInt(UpgradeType.HANDLING.key, 1).coerceIn(1, DroneUpgrades.MAX_LEVEL),
     )
 
     fun buyUpgrade(type: UpgradeType): Boolean {

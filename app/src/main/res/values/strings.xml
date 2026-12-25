@@ -66,7 +66,7 @@
     <string name="garage_tab_upgrades">UPGRADES</string>
     <string name="garage_tab_skills">SKILLS</string>
     <string name="garage_tab_gear">GEAR</string>
-    <string name="garage_tab_skins">SKINS</string>
+    <string name="garage_tab_skins">DRONES</string>
     <string name="pilot_level_fmt">LV %1$d</string>
     <string name="pilot_xp_fmt">%1$d / %2$d XP</string>
     <string name="skill_points_fmt">%1$d SP</string>

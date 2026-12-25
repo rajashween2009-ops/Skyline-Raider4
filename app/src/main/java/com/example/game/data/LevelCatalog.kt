@@ -76,8 +76,8 @@ object LevelCatalog {
             }
             val maxEnemies = when {
                 isBreather -> 3
-                isBoss -> 4
-                else -> (3 + (wl / 3)).coerceAtMost(6)
+                isBoss -> 5
+                else -> (3 + ((wl + 1) / 2)).coerceAtMost(7)
             }
             LevelConfig(
                 number = globalNum,
@@ -87,12 +87,12 @@ object LevelCatalog {
                 tag = tag,
                 durationSeconds = duration,
                 targetScore = targetScore,
-                forwardSpeed = baseSpeed + wl * 1.25f,
+                forwardSpeed = baseSpeed + wl * 1.4f,
                 maxSimultaneousEnemies = maxEnemies,
-                spawnIntervalSeconds = (if (isBreather) 3.1f else 3.2f - wl * 0.12f).coerceAtLeast(1.9f),
-                enemyFireCooldownScale = (if (isBreather) baseFireScale * 1.3f else baseFireScale - wl * 0.03f).coerceAtLeast(0.62f),
+                spawnIntervalSeconds = (if (isBreather) 2.8f else 2.85f - wl * 0.13f).coerceAtLeast(1.55f),
+                enemyFireCooldownScale = (if (isBreather) baseFireScale * 1.18f else baseFireScale - wl * 0.035f).coerceAtLeast(0.48f),
                 enableMovingObstacles = enableObstacles,
-                obstacleIntervalSeconds = (if (isBreather) 6.6f else 5.5f - wl * 0.17f).coerceAtLeast(3.4f),
+                obstacleIntervalSeconds = (if (isBreather) 6.0f else 5.0f - wl * 0.18f).coerceAtLeast(2.9f),
                 enableTurrets = enableTurrets,
                 enableInterceptors = enableInterceptors,
                 isBreather = isBreather,
@@ -110,10 +110,10 @@ object LevelCatalog {
             "Turret Ridge", "Crossfire Gorge", "Razor Wind", "Scorched Spire", "Canyon Sovereign",
         ),
         bossName = "REDLINE DREADNOUGHT",
-        baseSpeed = 37f,
-        baseTargetScore = 1500,
-        baseFireScale = 1.12f,
-        baseBossHp = 650,
+        baseSpeed = 38f,
+        baseTargetScore = 1700,
+        baseFireScale = 0.96f,
+        baseBossHp = 1050,
     )
 
     val NEON_LEVELS: List<LevelConfig> = buildWorldLevels(
@@ -123,10 +123,10 @@ object LevelCatalog {
             "Tower Defense", "Chrome Overpass", "Grid Runners", "Signal Storm", "Neon Citadel",
         ),
         bossName = "CYBER AEGIS",
-        baseSpeed = 42f,
-        baseTargetScore = 2400,
-        baseFireScale = 0.96f,
-        baseBossHp = 920,
+        baseSpeed = 43f,
+        baseTargetScore = 2700,
+        baseFireScale = 0.80f,
+        baseBossHp = 1550,
     )
 
     val SNOWY_LEVELS: List<LevelConfig> = buildWorldLevels(
@@ -136,10 +136,10 @@ object LevelCatalog {
             "Alpine Sentry", "Crystal Basin", "Blizzard Wing", "Summit Fury", "Frozen Crown",
         ),
         bossName = "GLACIER TITAN",
-        baseSpeed = 46f,
-        baseTargetScore = 3400,
-        baseFireScale = 0.86f,
-        baseBossHp = 1220,
+        baseSpeed = 47f,
+        baseTargetScore = 3800,
+        baseFireScale = 0.68f,
+        baseBossHp = 2200,
     )
 
     val ALL_LEVELS: List<LevelConfig> = DESERT_LEVELS + NEON_LEVELS + SNOWY_LEVELS
@@ -183,13 +183,13 @@ object LevelCatalog {
             title = "Daily: $title",
             tag = "DAILY",
             durationSeconds = duration,
-            targetScore = 3800 + rng.nextInt(5) * 400,
+            targetScore = 4400 + rng.nextInt(5) * 450,
             forwardSpeed = speed,
-            maxSimultaneousEnemies = 5,
-            spawnIntervalSeconds = 2.25f,
-            enemyFireCooldownScale = 0.85f,
+            maxSimultaneousEnemies = 6,
+            spawnIntervalSeconds = 1.95f,
+            enemyFireCooldownScale = 0.72f,
             enableMovingObstacles = true,
-            obstacleIntervalSeconds = 4.5f,
+            obstacleIntervalSeconds = 4.0f,
             enableTurrets = true,
             enableInterceptors = true,
             isDailyChallenge = true,

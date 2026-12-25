@@ -658,37 +658,41 @@ class GameEngine(
             else -> if (rng.nextFloat() < 0.5f) 2 else 3
         }
         val spread = if (count == 1) 0f else if (count == 2) 4.8f else 6.4f
-        val hpScale = 1f + levelConfig.world.index * 0.28f
+        val hpScale = if (levelConfig.isDailyChallenge) {
+            2.05f
+        } else {
+            (1f + levelConfig.world.index * 0.45f) * (1f + (levelConfig.worldLevelNumber - 1).coerceAtLeast(0) * 0.14f)
+        }
 
         for (i in 0 until count) {
             val slot = if (count == 1) 0f else (i.toFloat() / (count - 1) * 2f - 1f)
             val anchorX = (slot * spread + (rng.nextFloat() - 0.5f) * 2.2f).coerceIn(-8.2f, 8.2f)
             val roll = rng.nextFloat()
             val kind = when {
-                levelConfig.enableInterceptors && roll < 0.30f -> EnemyKind.INTERCEPTOR
-                levelConfig.enableTurrets && !bossSpawned && roll in 0.30f..0.54f -> EnemyKind.TURRET
+                levelConfig.enableInterceptors && roll < 0.34f -> EnemyKind.INTERCEPTOR
+                levelConfig.enableTurrets && !bossSpawned && roll in 0.34f..0.58f -> EnemyKind.TURRET
                 else -> EnemyKind.SCOUT
             }
 
             when (kind) {
                 EnemyKind.TURRET -> {
                     val turretSideX = (if (slot >= 0f) 1f else -1f) * (5.2f + rng.nextFloat() * 4.4f)
-                    val hp = (52 * hpScale).toInt()
+                    val hp = (105 * hpScale).toInt()
                     enemies.add(
                         EnemyUnit(
                             id = nextEntityId++, kind = EnemyKind.TURRET, pattern = MovePattern.ANCHORED,
                             x = turretSideX, y = -2.55f, z = 92f + i * 8f, anchorX = turretSideX, anchorY = -2.55f,
                             hoverZ = 34f, bobPhase = 0f, weaveSpeed = 0f, weaveAmpX = 0f, weaveAmpY = 0f,
                             hp = hp, maxHp = hp,
-                            fireCooldown = (1.9f + rng.nextFloat() * 1.1f) * levelConfig.enemyFireCooldownScale,
-                            stayDuration = 11f, radius = 1.75f, baseScore = 220, coinReward = 16, damageOnCrash = 20,
+                            fireCooldown = (1.55f + rng.nextFloat() * 0.85f) * levelConfig.enemyFireCooldownScale,
+                            stayDuration = 12f, radius = 1.75f, baseScore = 280, coinReward = 22, damageOnCrash = 24,
                         )
                     )
                 }
                 EnemyKind.INTERCEPTOR -> {
                     val anchorY = (1.0f + rng.nextFloat() * 3.4f).coerceIn(0.4f, 4.5f)
-                    val hp = (30 * hpScale).toInt()
-                    val isOvertaker = rng.nextFloat() < 0.45f
+                    val hp = (58 * hpScale).toInt()
+                    val isOvertaker = rng.nextFloat() < 0.48f
                     val pattern = if (isOvertaker) MovePattern.OVERTAKE else if (rng.nextBoolean()) MovePattern.CIRCLE else MovePattern.SWOOP
                     val flankSign = if (slot >= 0f) 1f else -1f
                     enemies.add(
@@ -700,17 +704,17 @@ class GameEngine(
                             z = if (isOvertaker) 1.8f + i * 2.2f else 94f + i * 6f,
                             anchorX = anchorX, anchorY = anchorY,
                             hoverZ = 18f + rng.nextFloat() * 10f, bobPhase = rng.nextFloat() * 6.283f,
-                            weaveSpeed = 2.15f + rng.nextFloat() * 0.9f, weaveAmpX = 3.2f + rng.nextFloat() * 1.6f,
-                            weaveAmpY = 1.3f + rng.nextFloat() * 0.7f, hp = hp, maxHp = hp,
-                            fireCooldown = (1.35f + rng.nextFloat() * 0.9f) * levelConfig.enemyFireCooldownScale,
-                            stayDuration = 7.4f + rng.nextFloat() * 2.2f,
+                            weaveSpeed = 2.45f + rng.nextFloat() * 1.0f, weaveAmpX = 3.5f + rng.nextFloat() * 1.6f,
+                            weaveAmpY = 1.45f + rng.nextFloat() * 0.7f, hp = hp, maxHp = hp,
+                            fireCooldown = (1.15f + rng.nextFloat() * 0.75f) * levelConfig.enemyFireCooldownScale,
+                            stayDuration = 8.4f + rng.nextFloat() * 2.4f,
                             flightState = if (isOvertaker) EnemyFlightState.OVERTAKING else EnemyFlightState.APPROACHING,
                             retreatDirX = flankSign,
                             retreatDirY = if (rng.nextBoolean()) 1f else -0.45f,
                             circleRadius = 4.2f + rng.nextFloat() * 1.8f,
                             orbitAngle = rng.nextFloat() * 6.283f,
                             radius = 1.45f,
-                            baseScore = 260, coinReward = 20, damageOnCrash = 24,
+                            baseScore = 340, coinReward = 26, damageOnCrash = 28,
                         )
                     )
                 }
@@ -726,7 +730,7 @@ class GameEngine(
                     val resolvedPattern = if (pattern == MovePattern.OVERTAKE && !isOvertaker) MovePattern.CIRCLE else pattern
                     val flankSign = if (i % 2 == 0) -1f else 1f
                     val anchorY = (0.5f + rng.nextFloat() * 3.6f).coerceIn(0.2f, 4.3f)
-                    val hp = (36 * hpScale).toInt()
+                    val hp = (68 * hpScale).toInt()
                     enemies.add(
                         EnemyUnit(
                             id = nextEntityId++, kind = EnemyKind.SCOUT, pattern = resolvedPattern,
@@ -735,17 +739,17 @@ class GameEngine(
                             z = if (isOvertaker) 2.2f + i * 2.0f else 88f + i * 7f,
                             anchorX = anchorX, anchorY = anchorY,
                             hoverZ = 20f + rng.nextFloat() * 14f, bobPhase = rng.nextFloat() * 6.283f,
-                            weaveSpeed = 1.3f + rng.nextFloat() * 0.8f, weaveAmpX = 1.7f + rng.nextFloat() * 1.5f,
-                            weaveAmpY = 0.55f + rng.nextFloat() * 0.65f, hp = hp, maxHp = hp,
-                            fireCooldown = (2.0f + rng.nextFloat() * 1.4f) * levelConfig.enemyFireCooldownScale,
-                            stayDuration = 9.0f + rng.nextFloat() * 3.0f,
+                            weaveSpeed = 1.55f + rng.nextFloat() * 0.85f, weaveAmpX = 1.9f + rng.nextFloat() * 1.6f,
+                            weaveAmpY = 0.7f + rng.nextFloat() * 0.7f, hp = hp, maxHp = hp,
+                            fireCooldown = (1.65f + rng.nextFloat() * 1.1f) * levelConfig.enemyFireCooldownScale,
+                            stayDuration = 10.5f + rng.nextFloat() * 3.0f,
                             flightState = if (isOvertaker) EnemyFlightState.OVERTAKING else EnemyFlightState.APPROACHING,
                             retreatDirX = flankSign,
                             retreatDirY = if (rng.nextBoolean()) 1f else 0.35f,
                             circleRadius = 4.0f + rng.nextFloat() * 2.2f,
                             orbitAngle = rng.nextFloat() * 6.283f,
                             radius = 1.55f,
-                            baseScore = 150, coinReward = 10, damageOnCrash = 18,
+                            baseScore = 190, coinReward = 15, damageOnCrash = 22,
                         )
                     )
                 }
@@ -939,13 +943,19 @@ class GameEngine(
         if (e.fireCooldown <= 0f) {
             if (e.kind == EnemyKind.MINI_BOSS) {
                 fireBossVolley(e)
-                e.fireCooldown = (1.9f - levelConfig.world.index * 0.16f).coerceAtLeast(1.3f)
+                e.fireCooldown = (1.55f - levelConfig.world.index * 0.16f).coerceAtLeast(1.05f)
             } else {
-                fireEnemyBolt(e, offsetX = 0f, heavy = heavy)
+                val dualBurst = levelConfig.world.index > 0 || levelConfig.worldLevelNumber >= 5 || levelConfig.isDailyChallenge
+                if (dualBurst && e.kind == EnemyKind.INTERCEPTOR) {
+                    fireEnemyBolt(e, offsetX = -0.85f, heavy = false)
+                    fireEnemyBolt(e, offsetX = 0.85f, heavy = false)
+                } else {
+                    fireEnemyBolt(e, offsetX = 0f, heavy = heavy)
+                }
                 val baseCd = when (e.kind) {
-                    EnemyKind.INTERCEPTOR -> 1.95f + rng.nextFloat() * 0.85f
-                    EnemyKind.TURRET -> 2.4f + rng.nextFloat() * 1.1f
-                    else -> 2.5f + rng.nextFloat() * 1.5f
+                    EnemyKind.INTERCEPTOR -> 1.55f + rng.nextFloat() * 0.65f
+                    EnemyKind.TURRET -> 1.95f + rng.nextFloat() * 0.85f
+                    else -> 2.05f + rng.nextFloat() * 1.1f
                 }
                 e.fireCooldown = baseCd * levelConfig.enemyFireCooldownScale
             }
@@ -1029,28 +1039,38 @@ class GameEngine(
         val dy = targetY - startY
         val dz = player.droneZ - startZ
         val len = max(0.01f, sqrt(dx * dx + dy * dy + dz * dz))
-        val speed = if (heavy) 29f else if (unit.kind == EnemyKind.INTERCEPTOR) 31f else 25f
+        val speed = if (heavy) 35f else if (unit.kind == EnemyKind.INTERCEPTOR) 38f else 30f
 
         allocProjectile().apply {
             x = startX; y = startY; z = startZ
             prevX = startX; prevY = startY; prevZ = startZ
             vx = (dx / len) * speed; vy = (dy / len) * speed; vz = (dz / len) * speed
             fromPlayer = false
-            damage = if (heavy) 16 else 12
+            damage = if (heavy) 20 else 15
             isHeavy = heavy
-            life = 3.4f; maxLife = 3.4f
+            life = 3.2f; maxLife = 3.2f
         }
     }
 
     private fun fireBossVolley(boss: EnemyUnit) {
         boss.bossPhase = (boss.bossPhase + 1) % 3
-        if (boss.bossPhase == 0) {
-            fireEnemyBolt(boss, -2.5f, heavy = true)
-            fireEnemyBolt(boss, 2.5f, heavy = true)
-        } else {
-            fireEnemyBolt(boss, -3.2f, heavy = false)
-            fireEnemyBolt(boss, 0f, heavy = true)
-            fireEnemyBolt(boss, 3.2f, heavy = false)
+        when (boss.bossPhase) {
+            0 -> {
+                fireEnemyBolt(boss, -2.8f, heavy = true)
+                fireEnemyBolt(boss, 0f, heavy = true)
+                fireEnemyBolt(boss, 2.8f, heavy = true)
+            }
+            1 -> {
+                fireEnemyBolt(boss, -3.6f, heavy = false)
+                fireEnemyBolt(boss, -1.2f, heavy = true)
+                fireEnemyBolt(boss, 1.2f, heavy = true)
+                fireEnemyBolt(boss, 3.6f, heavy = false)
+            }
+            else -> {
+                fireEnemyBolt(boss, -3.2f, heavy = true)
+                fireEnemyBolt(boss, 0f, heavy = false)
+                fireEnemyBolt(boss, 3.2f, heavy = true)
+            }
         }
     }
 

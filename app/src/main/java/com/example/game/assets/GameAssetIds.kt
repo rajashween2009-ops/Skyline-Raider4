@@ -181,7 +181,8 @@ object DesertCanyonPalette {
 }
 
 /**
- * 6 unlockable drone skins purchasable with coins in the Garage.
+ * 6 unlockable combat drones purchasable with coins in the Garage.
+ * Higher-priced drones grant meaningfully stronger stats and distinct wing geometry.
  */
 data class DroneSkin(
     val id: String,
@@ -192,6 +193,13 @@ data class DroneSkin(
     val reticleColor: Color,
     val boostColor: Color,
     val tagline: String,
+    val wingStyle: Int = 0, // 0=Delta, 1=Dart, 2=Stealth, 3=TwinBoom, 4=Crescent, 5=AceQuad
+    val hpBonus: Int = 0,
+    val damageBonus: Int = 0,
+    val fireIntervalScale: Float = 1f,
+    val boostDurationBonus: Float = 0f,
+    val agilityScale: Float = 1f,
+    val tierLabel: String = "MK-I",
 )
 
 object DroneSkinCatalog {
@@ -204,7 +212,14 @@ object DroneSkinCatalog {
             laserColor = Color(0xFF39D9E8),
             reticleColor = Color(0xFF39D9E8),
             boostColor = Color(0xFF4CE8FF),
-            tagline = "Standard desert interceptor",
+            tagline = "Balanced starter frame",
+            wingStyle = 0,
+            hpBonus = 0,
+            damageBonus = 0,
+            fireIntervalScale = 1.00f,
+            boostDurationBonus = 0.0f,
+            agilityScale = 1.00f,
+            tierLabel = "MK-I",
         ),
         DroneSkin(
             id = "solar_viper",
@@ -214,7 +229,14 @@ object DroneSkinCatalog {
             laserColor = Color(0xFFFFB74D),
             reticleColor = Color(0xFFFFC845),
             boostColor = Color(0xFFFF8F3F),
-            tagline = "Sun-forged amber cannons",
+            tagline = "Fast amber striker",
+            wingStyle = 1,
+            hpBonus = 20,
+            damageBonus = 4,
+            fireIntervalScale = 0.93f,
+            boostDurationBonus = 0.35f,
+            agilityScale = 1.07f,
+            tierLabel = "MK-II",
         ),
         DroneSkin(
             id = "neon_phantom",
@@ -224,7 +246,14 @@ object DroneSkinCatalog {
             laserColor = Color(0xFFFF40C8),
             reticleColor = Color(0xFFFF5CE1),
             boostColor = Color(0xFFB366FF),
-            tagline = "Night-ops magenta emitters",
+            tagline = "Forward-swept stealth",
+            wingStyle = 2,
+            hpBonus = 35,
+            damageBonus = 7,
+            fireIntervalScale = 0.87f,
+            boostDurationBonus = 0.65f,
+            agilityScale = 1.14f,
+            tierLabel = "MK-III",
         ),
         DroneSkin(
             id = "frost_edge",
@@ -234,7 +263,14 @@ object DroneSkinCatalog {
             laserColor = Color(0xFFA8F1FF),
             reticleColor = Color(0xFFE0FAFF),
             boostColor = Color(0xFF7BE8FF),
-            tagline = "Alpine glacier rail pods",
+            tagline = "Twin-boom heavy hull",
+            wingStyle = 3,
+            hpBonus = 55,
+            damageBonus = 10,
+            fireIntervalScale = 0.84f,
+            boostDurationBonus = 0.90f,
+            agilityScale = 1.18f,
+            tierLabel = "MK-IV",
         ),
         DroneSkin(
             id = "venom_pulse",
@@ -244,7 +280,14 @@ object DroneSkinCatalog {
             laserColor = Color(0xFF4BE38D),
             reticleColor = Color(0xFF69F0A6),
             boostColor = Color(0xFF38D47C),
-            tagline = "High-output plasma emerald",
+            tagline = "Crescent plasma raider",
+            wingStyle = 4,
+            hpBonus = 75,
+            damageBonus = 14,
+            fireIntervalScale = 0.79f,
+            boostDurationBonus = 1.20f,
+            agilityScale = 1.24f,
+            tierLabel = "MK-V",
         ),
         DroneSkin(
             id = "crimson_apex",
@@ -254,7 +297,14 @@ object DroneSkinCatalog {
             laserColor = Color(0xFFFF5C59),
             reticleColor = Color(0xFFFF7A6B),
             boostColor = Color(0xFFFFB74D),
-            tagline = "Ace squadron prototype",
+            tagline = "Ace quad-fin prototype",
+            wingStyle = 5,
+            hpBonus = 105,
+            damageBonus = 19,
+            fireIntervalScale = 0.74f,
+            boostDurationBonus = 1.55f,
+            agilityScale = 1.30f,
+            tierLabel = "APEX",
         ),
     )
 

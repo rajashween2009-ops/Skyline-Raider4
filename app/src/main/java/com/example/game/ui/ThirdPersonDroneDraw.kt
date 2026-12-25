@@ -182,18 +182,84 @@ internal fun DrawScope.drawThirdPersonPlayerDrone(
             }
         }
 
-        // 2. Main swept delta wings (rear-above 3/4 silhouette)
+        // 2. Distinct swept wing silhouette per combat drone model (0..5)
         path.reset()
-        path.moveTo(sx, sy - r * 0.56f + pitchShift)                // Nose tip pointing away forward
-        path.lineTo(sx + r * 0.52f, sy - r * 0.14f + pitchShift)    // Right shoulder
-        path.lineTo(sx + r * 1.56f, sy + r * 0.26f)                 // Right wingtip
-        path.lineTo(sx + r * 1.40f, sy + r * 0.44f)                 // Right trailing tip
-        path.lineTo(sx + r * 0.44f, sy + r * 0.28f)                 // Right rear root
-        path.lineTo(sx, sy + r * 0.42f)                             // Center tail
-        path.lineTo(sx - r * 0.44f, sy + r * 0.28f)                 // Left rear root
-        path.lineTo(sx - r * 1.40f, sy + r * 0.44f)                 // Left trailing tip
-        path.lineTo(sx - r * 1.56f, sy + r * 0.26f)                 // Left wingtip
-        path.lineTo(sx - r * 0.52f, sy - r * 0.14f + pitchShift)    // Left shoulder
+        when (activeSkin.wingStyle) {
+            1 -> { // Solar Viper: narrow swept dart wings
+                path.moveTo(sx, sy - r * 0.66f + pitchShift)
+                path.lineTo(sx + r * 0.44f, sy - r * 0.08f + pitchShift)
+                path.lineTo(sx + r * 1.48f, sy + r * 0.40f)
+                path.lineTo(sx + r * 0.52f, sy + r * 0.24f)
+                path.lineTo(sx, sy + r * 0.42f)
+                path.lineTo(sx - r * 0.52f, sy + r * 0.24f)
+                path.lineTo(sx - r * 1.48f, sy + r * 0.40f)
+                path.lineTo(sx - r * 0.44f, sy - r * 0.08f + pitchShift)
+            }
+            2 -> { // Neon Phantom: aggressive forward-swept stealth wings
+                path.moveTo(sx, sy - r * 0.62f + pitchShift)
+                path.lineTo(sx + r * 0.56f, sy - r * 0.20f + pitchShift)
+                path.lineTo(sx + r * 1.42f, sy - r * 0.14f + pitchShift * 0.4f)
+                path.lineTo(sx + r * 1.62f, sy + r * 0.16f)
+                path.lineTo(sx + r * 0.48f, sy + r * 0.30f)
+                path.lineTo(sx, sy + r * 0.44f)
+                path.lineTo(sx - r * 0.48f, sy + r * 0.30f)
+                path.lineTo(sx - r * 1.62f, sy + r * 0.16f)
+                path.lineTo(sx - r * 1.42f, sy - r * 0.14f + pitchShift * 0.4f)
+                path.lineTo(sx - r * 0.56f, sy - r * 0.20f + pitchShift)
+            }
+            3 -> { // Frost Edge: armored twin-boom heavy hull
+                path.moveTo(sx, sy - r * 0.58f + pitchShift)
+                path.lineTo(sx + r * 0.62f, sy - r * 0.18f + pitchShift)
+                path.lineTo(sx + r * 1.64f, sy + r * 0.10f)
+                path.lineTo(sx + r * 1.64f, sy + r * 0.46f)
+                path.lineTo(sx + r * 1.05f, sy + r * 0.38f)
+                path.lineTo(sx + r * 0.46f, sy + r * 0.28f)
+                path.lineTo(sx, sy + r * 0.42f)
+                path.lineTo(sx - r * 0.46f, sy + r * 0.28f)
+                path.lineTo(sx - r * 1.05f, sy + r * 0.38f)
+                path.lineTo(sx - r * 1.64f, sy + r * 0.46f)
+                path.lineTo(sx - r * 1.64f, sy + r * 0.10f)
+                path.lineTo(sx - r * 0.62f, sy - r * 0.18f + pitchShift)
+            }
+            4 -> { // Venom Pulse: wide crescent plasma wings
+                path.moveTo(sx, sy - r * 0.62f + pitchShift)
+                path.lineTo(sx + r * 0.60f, sy - r * 0.18f + pitchShift)
+                path.quadraticTo(sx + r * 1.56f, sy - r * 0.04f, sx + r * 1.70f, sy + r * 0.44f)
+                path.quadraticTo(sx + r * 0.96f, sy + r * 0.20f, sx + r * 0.46f, sy + r * 0.32f)
+                path.lineTo(sx, sy + r * 0.48f)
+                path.lineTo(sx - r * 0.46f, sy + r * 0.32f)
+                path.quadraticTo(sx - r * 0.96f, sy + r * 0.20f, sx - r * 1.70f, sy + r * 0.44f)
+                path.quadraticTo(sx - r * 1.56f, sy - r * 0.04f, sx - r * 0.60f, sy - r * 0.18f + pitchShift)
+            }
+            5 -> { // Crimson Apex: wide ace prototype quad-wing silhouette
+                path.moveTo(sx, sy - r * 0.70f + pitchShift)
+                path.lineTo(sx + r * 0.56f, sy - r * 0.26f + pitchShift)
+                path.lineTo(sx + r * 1.24f, sy - r * 0.04f + pitchShift * 0.4f)
+                path.lineTo(sx + r * 1.82f, sy + r * 0.22f)
+                path.lineTo(sx + r * 1.60f, sy + r * 0.48f)
+                path.lineTo(sx + r * 0.96f, sy + r * 0.34f)
+                path.lineTo(sx + r * 0.52f, sy + r * 0.44f)
+                path.lineTo(sx, sy + r * 0.32f)
+                path.lineTo(sx - r * 0.52f, sy + r * 0.44f)
+                path.lineTo(sx - r * 0.96f, sy + r * 0.34f)
+                path.lineTo(sx - r * 1.60f, sy + r * 0.48f)
+                path.lineTo(sx - r * 1.82f, sy + r * 0.22f)
+                path.lineTo(sx - r * 1.24f, sy - r * 0.04f + pitchShift * 0.4f)
+                path.lineTo(sx - r * 0.56f, sy - r * 0.26f + pitchShift)
+            }
+            else -> { // Vanguard: balanced delta wing
+                path.moveTo(sx, sy - r * 0.56f + pitchShift)
+                path.lineTo(sx + r * 0.52f, sy - r * 0.14f + pitchShift)
+                path.lineTo(sx + r * 1.56f, sy + r * 0.26f)
+                path.lineTo(sx + r * 1.40f, sy + r * 0.44f)
+                path.lineTo(sx + r * 0.44f, sy + r * 0.28f)
+                path.lineTo(sx, sy + r * 0.42f)
+                path.lineTo(sx - r * 0.44f, sy + r * 0.28f)
+                path.lineTo(sx - r * 1.40f, sy + r * 0.44f)
+                path.lineTo(sx - r * 1.56f, sy + r * 0.26f)
+                path.lineTo(sx - r * 0.52f, sy - r * 0.14f + pitchShift)
+            }
+        }
         path.close()
         drawPath(path, hullBase)
 
@@ -213,6 +279,16 @@ internal fun DrawScope.drawThirdPersonPlayerDrone(
         accentPath.lineTo(sx + r * 1.12f, sy + r * 0.34f)
         accentPath.close()
         drawPath(accentPath, stripeColor)
+
+        // Dynamic metallic specular reflection sweeping across wings when banking
+        val glintShift = (player.droneBankRad * 1.4f).coerceIn(-0.45f, 0.45f)
+        drawLine(
+            color = CreamHighlight.copy(alpha = 0.26f + kotlin.math.abs(glintShift) * 0.35f),
+            start = Offset(sx + (glintShift - 0.55f) * r, sy - r * 0.08f + pitchShift * 0.4f),
+            end = Offset(sx + (glintShift + 0.55f) * r, sy + r * 0.16f),
+            strokeWidth = (r * 0.12f).coerceIn(2f, 7f),
+            cap = StrokeCap.Round,
+        )
 
         // Bold espresso outline (or sleek dark contour on non-cartoon worlds)
         drawPath(path, if (isCartoon) InkEspresso else Color(0xFF161215), style = Stroke(outlineW, join = StrokeJoin.Round))
@@ -241,7 +317,7 @@ internal fun DrawScope.drawThirdPersonPlayerDrone(
             }
         }
 
-        // 4. Sculpted center fuselage hump & glossy canopy (visible from behind-above)
+        // 4. Sculpted center fuselage hump & glossy canopy with reactive reflection glint
         val bodyTop = sy - r * 0.42f + pitchShift * 0.8f
         drawOval(
             color = lerp(hullBase, CreamHighlight, 0.22f),
@@ -254,9 +330,9 @@ internal fun DrawScope.drawThirdPersonPlayerDrone(
             size = Size(r * 0.56f, r * 0.36f),
         )
         drawOval(
-            color = CreamHighlight.copy(alpha = 0.72f),
-            topLeft = Offset(sx - r * 0.18f, bodyTop + r * 0.10f),
-            size = Size(r * 0.24f, r * 0.12f),
+            color = CreamHighlight.copy(alpha = 0.82f),
+            topLeft = Offset(sx - r * 0.18f + glintShift * r * 0.28f, bodyTop + r * 0.10f),
+            size = Size(r * 0.26f, r * 0.13f),
         )
         drawOval(
             color = InkEspresso,
