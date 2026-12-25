@@ -95,6 +95,7 @@ data class ProgressSnapshot(
     val bossRushBestStage: Int = 0,
     val bossRushBestSeconds: Int = 0,
     val dailyStreakDays: Int = 0,
+    val ownedSceneryWorlds: Set<WorldId> = setOf(WorldId.DESERT_CANYON),
 ) {
     val effectiveStats: EffectiveDroneStats
         get() = RpgCatalog.computeEffectiveStats(
@@ -418,16 +419,41 @@ class LevelProgressStore(
         return true
     }
 
-    // ---- Saved Scenery, Endless Records & Achievements ----
+    // ---- Saved & Purchasable Scenery, Endless Records & Achievements ----
+
+    fun getPurchasedSceneryWorlds(): Set<WorldId> {
+        val raw = storage.getString(KEY_PURCHASED_SCENERY, "")
+        val parsed = raw.split(",")
+            .mapNotNull { token -> token.trim().toIntOrNull() }
+            .mapNotNull { idx -> WorldId.entries.firstOrNull { it.index == idx } }
+            .toSet()
+        return parsed + WorldId.DESERT_CANYON
+    }
+
+    fun isSceneryOwned(world: WorldId): Boolean =
+        world == WorldId.DESERT_CANYON || world in getPurchasedSceneryWorlds() || isWorldUnlocked(world)
+
+    fun buyOrSelectScenery(world: WorldId): Boolean {
+        if (isSceneryOwned(world)) {
+            storage.putInt(KEY_SELECTED_SCENERY, world.index)
+            return true
+        }
+        val cost = world.sceneryCostCoins
+        if (cost > 0 && !spendCoins(cost)) return false
+        val updated = (getPurchasedSceneryWorlds() + world).joinToString(",") { it.index.toString() }
+        storage.putString(KEY_PURCHASED_SCENERY, updated)
+        storage.putInt(KEY_SELECTED_SCENERY, world.index)
+        return true
+    }
 
     fun getSelectedScenery(): WorldId {
         val raw = storage.getInt(KEY_SELECTED_SCENERY, WorldId.DESERT_CANYON.index)
         val candidate = WorldId.entries.firstOrNull { it.index == raw } ?: WorldId.DESERT_CANYON
-        return if (isWorldUnlocked(candidate)) candidate else WorldId.DESERT_CANYON
+        return if (isSceneryOwned(candidate)) candidate else WorldId.DESERT_CANYON
     }
 
     fun setSelectedScenery(world: WorldId): Boolean {
-        if (!isWorldUnlocked(world)) return false
+        if (!isSceneryOwned(world)) return false
         storage.putInt(KEY_SELECTED_SCENERY, world.index)
         return true
     }
@@ -579,6 +605,7 @@ class LevelProgressStore(
             bossRushBestStage = getBossRushBestStage(),
             bossRushBestSeconds = getBossRushBestSeconds(),
             dailyStreakDays = getDailyStreakDays(),
+            ownedSceneryWorlds = WorldId.entries.filter { isSceneryOwned(it) }.toSet(),
         )
     }
 
@@ -604,6 +631,7 @@ class LevelProgressStore(
         private const val KEY_EQUIPPED_WINGS = "rpg_equipped_wings"
         private const val KEY_EQUIPPED_CORE = "rpg_equipped_core"
         private const val KEY_SELECTED_SCENERY = "selected_menu_scenery"
+        private const val KEY_PURCHASED_SCENERY = "purchased_scenery_worlds"
         private const val KEY_BEST_COMBO = "ach_best_combo"
         private const val KEY_BOSSES_DEFEATED = "ach_bosses_defeated"
         private const val KEY_ENDLESS_BEST_SEC = "endless_best_seconds"

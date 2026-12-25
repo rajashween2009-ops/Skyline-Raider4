@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
                             onBossRush = gameViewModel::startBossRush,
                             onOpenDrones = { gameViewModel.openGarage(initialTab = 3) },
                             onOpenGarage = { gameViewModel.openGarage(initialTab = 0) },
-                            onSelectScenery = { world -> gameViewModel.selectScenery(world) },
+                            onSelectScenery = { world -> gameViewModel.buyOrSelectScenery(world) },
                             onOpenSettings = { gameViewModel.openSettings(fromPause = false) },
                             onStartTutorial = gameViewModel::startTutorial,
                         )
@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
                             progress = progress,
                             onBuyUpgrade = gameViewModel::buyUpgrade,
                             onBuyOrEquipSkin = gameViewModel::buyOrEquipSkin,
+                            onBuyOrSelectScenery = { world -> gameViewModel.buyOrSelectScenery(world) },
                             onUnlockSkill = gameViewModel::unlockSkill,
                             onEquipGear = gameViewModel::equipGear,
                             onClaimAchievement = gameViewModel::claimAchievement,

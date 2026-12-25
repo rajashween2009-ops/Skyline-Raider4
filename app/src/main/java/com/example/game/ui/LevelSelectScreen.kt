@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -284,15 +285,15 @@ fun LevelSelectScreen(
                         cornerRadius = 14.dp,
                         lipHeight = 4.dp,
                         borderWidth = 2.5.dp,
-                        contentPaddingHorizontal = 10.dp,
+                        contentPaddingHorizontal = 9.dp,
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("level_select_drones_button"),
                     ) {
-                        Icon(Icons.Rounded.Flight, null, tint = CreamHighlight, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Storefront, null, tint = SunbeamGold, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = stringResource(R.string.action_drones),
+                            text = stringResource(R.string.action_drone_shop),
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,

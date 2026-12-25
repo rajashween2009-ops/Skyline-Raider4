@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.game.assets.DroneSkin
 import com.example.game.assets.DroneSkinCatalog
+import com.example.game.assets.WorldId
 import com.example.game.data.AchievementStatus
 import com.example.game.data.DroneUpgrades
 import com.example.game.data.EffectiveDroneStats
@@ -99,6 +100,7 @@ fun GarageScreen(
     progress: ProgressSnapshot,
     onBuyUpgrade: (UpgradeType) -> Unit,
     onBuyOrEquipSkin: (String) -> Unit,
+    onBuyOrSelectScenery: (WorldId) -> Unit,
     onUnlockSkill: (String) -> Unit,
     onEquipGear: (String) -> Unit,
     onClaimAchievement: (String) -> Unit,
@@ -106,7 +108,7 @@ fun GarageScreen(
     initialTab: Int = 0,
     modifier: Modifier = Modifier,
 ) {
-    var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) } // 0=Upgrades, 1=Skills, 2=Gear, 3=Drones, 4=Badges
+    var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 5)) } // 0=Upgrades, 1=Skills, 2=Gear, 3=Drone Shop, 4=Scenery, 5=Badges
     BackHandler(onBack = onBack)
 
     val pilot = progress.pilotLevelInfo
@@ -183,16 +185,22 @@ fun GarageScreen(
                         tag = "garage_tab_gear",
                     )
                     GarageTabChip(
-                        label = stringResource(R.string.garage_tab_skins),
+                        label = stringResource(R.string.action_drone_shop),
                         selected = activeTab == 3,
                         onClick = { activeTab = 3 },
                         tag = "garage_tab_skins",
                     )
                     GarageTabChip(
-                        label = stringResource(R.string.garage_tab_badges),
+                        label = stringResource(R.string.garage_tab_scenery),
                         selected = activeTab == 4,
-                        badgeText = if (progress.claimableAchievementsCount > 0) "${progress.claimableAchievementsCount}" else null,
                         onClick = { activeTab = 4 },
+                        tag = "garage_tab_scenery",
+                    )
+                    GarageTabChip(
+                        label = stringResource(R.string.garage_tab_badges),
+                        selected = activeTab == 5,
+                        badgeText = if (progress.claimableAchievementsCount > 0) "${progress.claimableAchievementsCount}" else null,
+                        onClick = { activeTab = 5 },
                         tag = "garage_tab_badges",
                     )
                 }
@@ -232,6 +240,12 @@ fun GarageScreen(
                     selectedId = progress.selectedSkinId,
                     coins = progress.coins,
                     onBuyOrEquip = onBuyOrEquipSkin,
+                )
+                4 -> SceneryStoreContent(
+                    ownedWorlds = progress.ownedSceneryWorlds,
+                    selectedScenery = progress.selectedScenery,
+                    coins = progress.coins,
+                    onBuyOrSelect = onBuyOrSelectScenery,
                 )
                 else -> AchievementsContent(
                     achievements = progress.achievements,

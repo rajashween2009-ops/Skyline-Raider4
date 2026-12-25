@@ -171,10 +171,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    fun buyOrSelectScenery(world: WorldId): Boolean {
+        refreshProgress()
+        val wasOwned = progressStore.isSceneryOwned(world)
+        if (!progressStore.buyOrSelectScenery(world)) {
+            return false
+        }
+        _activeScenery.value = world
+        _selectedWorld.value = world
+        if (wasOwned) {
+            audio.playEnemyHit()
+        } else {
+            audio.playLevelClear()
+        }
+        haptics.pulseLight()
+        refreshProgress()
+        return true
+    }
+
     fun openGarage(initialTab: Int = 0) {
         refreshProgress()
         garageReturnScreen = if (_screen.value == AppScreen.LEVEL_SELECT) AppScreen.LEVEL_SELECT else AppScreen.MAIN_MENU
-        _garageInitialTab.value = initialTab.coerceIn(0, 4)
+        _garageInitialTab.value = initialTab.coerceIn(0, 5)
         _screen.value = AppScreen.GARAGE
     }
 

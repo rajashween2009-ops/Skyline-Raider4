@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_skyline_raider_fg"
+        android:drawable="@drawable/img_skyline_raider_logo"
         android:gravity="center" />
 </layer-list>

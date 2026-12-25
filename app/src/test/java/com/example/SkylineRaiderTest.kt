@@ -820,5 +820,35 @@ class SkylineRaiderTest {
         val (resetStreak, _) = store.claimDailyChallengeWithStreak(20261205)
         assertEquals(1, resetStreak)
     }
+
+    @Test
+    fun `scenery can be purchased with coins without bypassing campaign world star locks`() {
+        val storage = InMemoryProgressStorage()
+        val store = LevelProgressStore(storage)
+
+        assertTrue(store.isSceneryOwned(WorldId.DESERT_CANYON))
+        assertFalse(store.isSceneryOwned(WorldId.NEON_CITY))
+        assertFalse(store.isWorldUnlocked(WorldId.NEON_CITY))
+
+        // Insufficient coins fails purchase
+        store.addCoins(100)
+        assertFalse(store.buyOrSelectScenery(WorldId.NEON_CITY))
+        assertEquals(100, store.getCoins())
+        assertFalse(store.isSceneryOwned(WorldId.NEON_CITY))
+
+        // Enough coins buys & selects scenery while keeping campaign world star-gated
+        store.addCoins(WorldId.NEON_CITY.sceneryCostCoins)
+        assertTrue(store.buyOrSelectScenery(WorldId.NEON_CITY))
+        assertEquals(100, store.getCoins())
+        assertTrue(store.isSceneryOwned(WorldId.NEON_CITY))
+        assertEquals(WorldId.NEON_CITY, store.getSelectedScenery())
+        assertFalse("Buying scenery must not bypass campaign star gate", store.isWorldUnlocked(WorldId.NEON_CITY))
+
+        // Ownership & selection persist across reloads
+        val reloaded = LevelProgressStore(storage)
+        val snap = reloaded.snapshot()
+        assertTrue(WorldId.NEON_CITY in snap.ownedSceneryWorlds)
+        assertEquals(WorldId.NEON_CITY, snap.selectedScenery)
+    }
 }
 

@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -242,13 +243,41 @@ fun MainMenuScreen(
                 }
             }
 
-            CartoonTitleText(
-                text = stringResource(R.string.app_name).uppercase(),
-                fontSize = 38.sp,
-                color = CreamHighlight,
-                shadowColor = InkEspresso,
-                offsetY = 4.dp,
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .testTag("menu_logo_emblem"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .padding(top = 3.dp)
+                            .clip(CircleShape)
+                            .background(InkEspresso),
+                    )
+                    Image(
+                        painter = painterResource(R.drawable.img_skyline_raider_logo),
+                        contentDescription = stringResource(R.string.app_name),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(53.dp)
+                            .clip(CircleShape)
+                            .border(2.5.dp, SunbeamGold, CircleShape)
+                            .border(1.dp, InkEspresso, CircleShape),
+                    )
+                }
+                CartoonTitleText(
+                    text = stringResource(R.string.app_name).uppercase(),
+                    fontSize = 36.sp,
+                    color = CreamHighlight,
+                    shadowColor = InkEspresso,
+                    offsetY = 4.dp,
+                )
+            }
 
             // Primary actions: PLAY + DAILY (with real escalating streak reward) + BOSS RUSH
             val nextStreakDay = if (progress.dailyStreakDays >= 7) 1 else progress.dailyStreakDays + 1
@@ -370,19 +399,19 @@ fun MainMenuScreen(
                     shadowColor = BerryCoralDeep,
                     cornerRadius = 15.dp,
                     lipHeight = 5.dp,
-                    contentPaddingHorizontal = 13.dp,
+                    contentPaddingHorizontal = 11.dp,
                     modifier = Modifier
                         .height(50.dp)
                         .semantics { contentDescription = dronesCd }
                         .testTag("menu_drones_button"),
                 ) {
-                    Icon(Icons.Rounded.Flight, null, tint = CreamHighlight, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Rounded.Storefront, null, tint = SunbeamGold, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(
-                        text = stringResource(R.string.action_drones),
+                        text = stringResource(R.string.action_drone_shop),
                         fontFamily = FredokaFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         color = CreamHighlight,
                     )
                 }
@@ -587,10 +616,20 @@ private fun SceneryPickerOverlay(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
-                            Icon(Icons.Rounded.Star, null, tint = InkEspresso, modifier = Modifier.size(16.dp))
+                        CartoonChip(fillColor = CreamHighlight, shadowColor = CreamShadow) {
+                            Icon(Icons.Rounded.Star, null, tint = SunbeamGold, modifier = Modifier.size(16.dp))
                             Text(
                                 text = stringResource(R.string.stars_total_fmt, progress.totalStars, progress.maxStars),
+                                fontFamily = FredokaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = InkEspresso,
+                            )
+                        }
+                        CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
+                            Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = "${progress.coins}",
                                 fontFamily = FredokaFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
@@ -618,13 +657,13 @@ private fun SceneryPickerOverlay(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     for (world in WorldId.entries) {
-                        val unlocked = world in progress.unlockedWorlds
+                        val owned = world in progress.ownedSceneryWorlds
                         val active = world == selectedScenery
                         SceneryCard(
                             world = world,
-                            unlocked = unlocked,
+                            owned = owned,
                             active = active,
-                            totalStars = progress.totalStars,
+                            coins = progress.coins,
                             onSelect = { onSelect(world) },
                             modifier = Modifier.weight(1f),
                         )
@@ -638,12 +677,13 @@ private fun SceneryPickerOverlay(
 @Composable
 private fun SceneryCard(
     world: WorldId,
-    unlocked: Boolean,
+    owned: Boolean,
     active: Boolean,
-    totalStars: Int,
+    coins: Int,
     onSelect: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val canBuy = owned || coins >= world.sceneryCostCoins
     val accent = when (world) {
         WorldId.DESERT_CANYON -> TangerinePop
         WorldId.NEON_CITY -> SkyTeal
@@ -666,7 +706,7 @@ private fun SceneryCard(
         lipHeight = 4.dp,
         borderWidth = if (active) 3.dp else 2.2.dp,
         modifier = modifier
-            .height(176.dp)
+            .height(184.dp)
             .testTag("scenery_card_${world.name.lowercase()}"),
     ) {
         Column(
@@ -689,24 +729,24 @@ private fun SceneryCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha(if (unlocked) 1f else 0.42f),
+                        .alpha(if (owned) 1f else 0.7f),
                 )
-                if (!unlocked) {
+                if (!owned) {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(InkEspresso.copy(alpha = 0.48f), InkEspresso.copy(alpha = 0.68f)),
-                                ),
-                            ),
-                        contentAlignment = Alignment.Center,
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .clip(CircleShape)
+                            .background(InkEspresso.copy(alpha = 0.78f))
+                            .border(1.5.dp, SunbeamGold, CircleShape)
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
                     ) {
-                        Icon(
-                            Icons.Rounded.Lock,
-                            contentDescription = stringResource(R.string.status_locked),
-                            tint = SunbeamGold,
-                            modifier = Modifier.size(26.dp),
+                        Text(
+                            text = stringResource(R.string.scenery_star_alt_fmt, world.starsRequired),
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 8.5.sp,
+                            color = SunbeamGold,
                         )
                     }
                 }
@@ -724,16 +764,16 @@ private fun SceneryCard(
 
             CartoonButton(
                 onClick = onSelect,
-                enabled = unlocked && !active,
+                enabled = !active && canBuy,
                 fillColor = when {
                     active -> SageGreen
-                    unlocked -> accent
-                    else -> CreamShadow
+                    owned -> SkyTeal
+                    else -> SunbeamGold
                 },
                 shadowColor = when {
                     active -> SageGreenDeep
-                    unlocked -> accentDeep
-                    else -> InkEspressoSoft
+                    owned -> SkyTealDeep
+                    else -> SunbeamGoldDeep
                 },
                 cornerRadius = 11.dp,
                 lipHeight = 3.dp,
@@ -756,23 +796,23 @@ private fun SceneryCard(
                             color = InkEspresso,
                         )
                     }
-                    unlocked -> {
+                    owned -> {
                         Text(
                             text = stringResource(R.string.scenery_apply),
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = if (world == WorldId.ROADWAYS) InkEspresso else CreamHighlight,
+                            color = CreamHighlight,
                         )
                     }
                     else -> {
-                        Icon(Icons.Rounded.Lock, null, tint = InkEspresso, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(3.dp))
                         Text(
-                            text = stringResource(R.string.scenery_stars_needed_fmt, totalStars, world.starsRequired),
+                            text = "${world.sceneryCostCoins}",
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = InkEspresso,
                             maxLines = 1,
                         )

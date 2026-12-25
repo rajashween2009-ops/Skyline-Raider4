@@ -12,12 +12,14 @@ enum class WorldId(
     val starsRequired: Int,
     val firstLevel: Int,
     val lastLevel: Int,
+    val sceneryCostCoins: Int,
+    val sceneryTagline: String,
 ) {
-    DESERT_CANYON(0, "DESERT CANYON", "DESERT", 0, 1, 10),
-    NEON_CITY(1, "NEON CITY", "NEON", 12, 11, 20),
-    SNOWY_MOUNTAINS(2, "SNOW LAND", "SNOW", 28, 21, 30),
-    ROADWAYS(3, "SKY ROADWAYS", "ROADS", 44, 31, 40),
-    SPACE(4, "DEEP SPACE", "SPACE", 60, 41, 50),
+    DESERT_CANYON(0, "DESERT CANYON", "DESERT", 0, 1, 10, 0, "Sunlit mesa canyon"),
+    NEON_CITY(1, "NEON CITY", "NEON", 12, 11, 20, 350, "Cyberpunk skyline night"),
+    SNOWY_MOUNTAINS(2, "SNOW LAND", "SNOW", 28, 21, 30, 550, "Glacial alpine peaks"),
+    ROADWAYS(3, "SKY ROADWAYS", "ROADS", 44, 31, 40, 750, "Elevated cloud highways"),
+    SPACE(4, "DEEP SPACE", "SPACE", 60, 41, 50, 1000, "Deep orbital nebula"),
 }
 
 /**
