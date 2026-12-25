@@ -24,6 +24,8 @@ enum class AudioCue {
     PLAYER_HIT,
     BOOST,
     LEVEL_CLEAR,
+    POWER_UP,
+    EMP_PULSE,
 }
 
 enum class HapticCue {
@@ -115,9 +117,18 @@ data class PlayerState(
     var boostDuration: Float = 2.4f,
     var boostCooldownMax: Float = 6.0f,
     var boltDamage: Int = 12,
+    // Mid-flight power-ups, chargeable EMP special & directional damage arrow
+    var shieldTimer: Float = 0f,
+    var rapidFireTimer: Float = 0f,
+    var coinMagnetTimer: Float = 0f,
+    var specialCharge: Float = 0f,
+    var empWaveTimer: Float = 0f,
+    var lastHitDirX: Float = 0f,
+    var hitDirFlash: Float = 0f,
 ) {
     val isBoosting: Boolean get() = boostActiveTimer > 0f
     val canBoost: Boolean get() = boostActiveTimer <= 0f && boostCooldownTimer <= 0f
+    val canSpecial: Boolean get() = specialCharge >= 1f
 
     companion object {
         const val MAX_HP_DEFAULT = 100
@@ -335,6 +346,25 @@ data class StarGoalResult(
     val salvageCoins: Int = 0,
 )
 
+enum class PowerUpKind {
+    SHIELD,
+    RAPID_FIRE,
+    COIN_MAGNET,
+}
+
+/**
+ * Pooled mid-flight collectible ring granting temporary Shield, Rapid Fire, or Coin Magnet.
+ */
+class PowerUpItem {
+    var active: Boolean = false
+    var kind: PowerUpKind = PowerUpKind.SHIELD
+    var x: Float = 0f
+    var y: Float = 0f
+    var z: Float = 0f
+    var phase: Float = 0f
+    var collected: Boolean = false
+}
+
 data class HudState(
     val levelNumber: Int = 1,
     val world: WorldId = WorldId.DESERT_CANYON,
@@ -343,6 +373,9 @@ data class HudState(
     val phase: GamePhase = GamePhase.PLAYING,
     val isPaused: Boolean = false,
     val isDailyChallenge: Boolean = false,
+    val isEndless: Boolean = false,
+    val endlessWave: Int = 1,
+    val bestEndlessScore: Int = 0,
     val tutorialStep: TutorialStep = TutorialStep.NONE,
     val hp: Int = PlayerState.MAX_HP_DEFAULT,
     val maxHp: Int = PlayerState.MAX_HP_DEFAULT,
@@ -361,6 +394,12 @@ data class HudState(
     val isBoosting: Boolean = false,
     val boostReadyFraction: Float = 1f,
     val boostCooldownSeconds: Int = 0,
+    val specialChargeFraction: Float = 0f,
+    val shieldSeconds: Int = 0,
+    val rapidFireSeconds: Int = 0,
+    val coinMagnetSeconds: Int = 0,
+    val hitDirFlash: Float = 0f,
+    val hitDirX: Float = 0f,
     val bossName: String = "",
     val bossHpFraction: Float = 0f,
     val hasActiveBoss: Boolean = false,

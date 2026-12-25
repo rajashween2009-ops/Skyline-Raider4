@@ -78,6 +78,7 @@ class MainActivity : ComponentActivity() {
                             progress = progress,
                             onSelectWorld = gameViewModel::selectWorldTab,
                             onSelectLevel = gameViewModel::playLevel,
+                            onStartEndless = gameViewModel::startEndless,
                             onOpenDrones = { gameViewModel.openGarage(initialTab = 3) },
                             onOpenGarage = { gameViewModel.openGarage(initialTab = 0) },
                             onBackToMenu = gameViewModel::openMainMenu,
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
                             onBuyOrEquipSkin = gameViewModel::buyOrEquipSkin,
                             onUnlockSkill = gameViewModel::unlockSkill,
                             onEquipGear = gameViewModel::equipGear,
+                            onClaimAchievement = gameViewModel::claimAchievement,
                             onBack = gameViewModel::closeGarage,
                             initialTab = garageInitialTab,
                         )

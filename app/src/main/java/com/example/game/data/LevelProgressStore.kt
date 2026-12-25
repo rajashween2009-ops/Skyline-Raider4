@@ -84,6 +84,11 @@ data class ProgressSnapshot(
     val unlockedSkillIds: Set<String> = emptySet(),
     val ownedGearIds: Set<String> = RpgCatalog.STARTER_GEAR_IDS,
     val equippedLoadout: GearLoadout = GearLoadout(),
+    val selectedScenery: WorldId = WorldId.DESERT_CANYON,
+    val achievements: List<AchievementStatus> = emptyList(),
+    val claimableAchievementsCount: Int = 0,
+    val endlessBestScores: Map<WorldId, Int> = emptyMap(),
+    val endlessBestSeconds: Int = 0,
 ) {
     val effectiveStats: EffectiveDroneStats
         get() = RpgCatalog.computeEffectiveStats(
@@ -374,6 +379,77 @@ class LevelProgressStore(
         return true
     }
 
+    // ---- Saved Scenery, Endless Records & Achievements ----
+
+    fun getSelectedScenery(): WorldId {
+        val raw = storage.getInt(KEY_SELECTED_SCENERY, WorldId.DESERT_CANYON.index)
+        val candidate = WorldId.entries.firstOrNull { it.index == raw } ?: WorldId.DESERT_CANYON
+        return if (isWorldUnlocked(candidate)) candidate else WorldId.DESERT_CANYON
+    }
+
+    fun setSelectedScenery(world: WorldId): Boolean {
+        if (!isWorldUnlocked(world)) return false
+        storage.putInt(KEY_SELECTED_SCENERY, world.index)
+        return true
+    }
+
+    fun getBestCombo(): Int = storage.getInt(KEY_BEST_COMBO, 0).coerceAtLeast(0)
+
+    fun recordBestCombo(combo: Int) {
+        if (combo > getBestCombo()) storage.putInt(KEY_BEST_COMBO, combo)
+    }
+
+    fun getBossesDefeated(): Int = storage.getInt(KEY_BOSSES_DEFEATED, 0).coerceAtLeast(0)
+
+    fun addBossDefeated() {
+        storage.putInt(KEY_BOSSES_DEFEATED, getBossesDefeated() + 1)
+    }
+
+    fun getEndlessBestScore(world: WorldId): Int =
+        storage.getInt(endlessScoreKey(world), 0).coerceAtLeast(0)
+
+    fun getEndlessBestSecondsOverall(): Int =
+        storage.getInt(KEY_ENDLESS_BEST_SEC, 0).coerceAtLeast(0)
+
+    fun recordEndlessRun(world: WorldId, score: Int, seconds: Int): Boolean {
+        val prevBest = getEndlessBestScore(world)
+        val isNewBest = score > prevBest
+        if (isNewBest) storage.putInt(endlessScoreKey(world), score)
+        if (seconds > getEndlessBestSecondsOverall()) {
+            storage.putInt(KEY_ENDLESS_BEST_SEC, seconds)
+        }
+        return isNewBest
+    }
+
+    fun getClaimedAchievementIds(): Set<String> {
+        val raw = storage.getString(KEY_CLAIMED_ACHIEVEMENTS, "")
+        return raw.split(",").filter { it.isNotBlank() && AchievementCatalog.byId(it) != null }.toSet()
+    }
+
+    fun evaluateAchievements(): List<AchievementStatus> {
+        val up = getUpgrades()
+        val maxUp = maxOf(up.armourLevel, up.firepowerLevel, up.boostLevel, up.fireRateLevel, up.handlingLevel)
+        return AchievementCatalog.evaluateAll(
+            totalStars = getTotalStars(),
+            ownedDroneCount = getOwnedSkinIds().size,
+            maxUpgradeLevel = maxUp,
+            bestCombo = getBestCombo(),
+            bossesDefeated = getBossesDefeated(),
+            bestEndlessSeconds = getEndlessBestSecondsOverall(),
+            claimedIds = getClaimedAchievementIds(),
+        )
+    }
+
+    fun claimAchievement(id: String): AchievementDef? {
+        val status = evaluateAchievements().firstOrNull { it.def.id == id } ?: return null
+        if (!status.canClaim) return null
+        val updated = (getClaimedAchievementIds() + id).joinToString(",")
+        storage.putString(KEY_CLAIMED_ACHIEVEMENTS, updated)
+        addCoins(status.def.rewardCoins)
+        addXp(status.def.rewardXp)
+        return status.def
+    }
+
     fun snapshot(dateKey: Int = LevelCatalog.todayDateKey()): ProgressSnapshot {
         val total = getTotalStars()
         val unlockedWorlds = WorldId.entries.filter { total >= it.starsRequired }.toSet()
@@ -386,6 +462,8 @@ class LevelProgressStore(
             )
         }
         val skills = getUnlockedSkillIds()
+        val achievementList = evaluateAchievements()
+        val endlessMap = WorldId.entries.associateWith { getEndlessBestScore(it) }
         return ProgressSnapshot(
             records = list,
             totalStars = total,
@@ -403,6 +481,11 @@ class LevelProgressStore(
             unlockedSkillIds = skills,
             ownedGearIds = getOwnedGearIds(),
             equippedLoadout = getEquippedLoadout(),
+            selectedScenery = getSelectedScenery(),
+            achievements = achievementList,
+            claimableAchievementsCount = achievementList.count { it.canClaim },
+            endlessBestScores = endlessMap,
+            endlessBestSeconds = getEndlessBestSecondsOverall(),
         )
     }
 
@@ -427,9 +510,15 @@ class LevelProgressStore(
         private const val KEY_EQUIPPED_WEAPON = "rpg_equipped_weapon"
         private const val KEY_EQUIPPED_WINGS = "rpg_equipped_wings"
         private const val KEY_EQUIPPED_CORE = "rpg_equipped_core"
+        private const val KEY_SELECTED_SCENERY = "selected_menu_scenery"
+        private const val KEY_BEST_COMBO = "ach_best_combo"
+        private const val KEY_BOSSES_DEFEATED = "ach_bosses_defeated"
+        private const val KEY_ENDLESS_BEST_SEC = "endless_best_seconds"
+        private const val KEY_CLAIMED_ACHIEVEMENTS = "ach_claimed_ids"
 
         private fun starsKey(level: Int) = "level_${level}_stars"
         private fun scoreKey(level: Int) = "level_${level}_best_score"
         private fun worldUnlockedKey(world: WorldId) = "world_${world.index}_unlocked_level"
+        private fun endlessScoreKey(world: WorldId) = "endless_best_score_${world.index}"
     }
 }

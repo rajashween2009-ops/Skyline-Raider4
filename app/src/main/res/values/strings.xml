@@ -100,4 +100,16 @@
     <string name="cd_scenery_button">Choose scenery</string>
     <string name="cd_drones_button">Open drones shop</string>
     <string name="cd_close_scenery">Close scenery picker</string>
+    <string name="action_emp">EMP</string>
+    <string name="action_endless">ENDLESS</string>
+    <string name="action_claim">CLAIM</string>
+    <string name="garage_tab_badges">BADGES</string>
+    <string name="cd_emp_button">Trigger EMP shockwave</string>
+    <string name="hud_wave_fmt">WAVE %1$d</string>
+    <string name="hud_best_fmt">BEST %1$d</string>
+    <string name="powerup_shield">SHIELD %1$ds</string>
+    <string name="powerup_rapid">RAPID %1$ds</string>
+    <string name="powerup_magnet">2x COINS %1$ds</string>
+    <string name="result_endless_title">RUN COMPLETE</string>
+    <string name="badges_done">DONE</string>
 </resources>

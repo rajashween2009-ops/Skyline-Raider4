@@ -36,12 +36,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ElectricBolt
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.VolumeOff
@@ -226,18 +229,40 @@ fun GameScreen(
             }
         }
 
-        // Chunky circular cartoon Boost Button
+        // Active Power-Up timer chips along bottom-start
+        if (hud.phase == GamePhase.PLAYING && !hud.isPaused && (hud.shieldSeconds > 0 || hud.rapidFireSeconds > 0 || hud.coinMagnetSeconds > 0)) {
+            ActivePowerUpStrip(
+                shieldSeconds = hud.shieldSeconds,
+                rapidFireSeconds = hud.rapidFireSeconds,
+                coinMagnetSeconds = hud.coinMagnetSeconds,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(start = 18.dp, bottom = 22.dp),
+            )
+        }
+
+        // Chunky circular EMP Special + Boost buttons along bottom-end
         if (hud.phase == GamePhase.PLAYING && !hud.isPaused) {
-            CartoonBoostButton(
-                isBoosting = hud.isBoosting,
-                readyFraction = hud.boostReadyFraction,
-                cooldownSeconds = hud.boostCooldownSeconds,
-                onClick = viewModel::triggerBoost,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Bottom,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(end = 22.dp, bottom = 20.dp),
-            )
+                    .padding(end = 20.dp, bottom = 20.dp),
+            ) {
+                CartoonSpecialButton(
+                    chargeFraction = hud.specialChargeFraction,
+                    onClick = viewModel::triggerSpecial,
+                )
+                CartoonBoostButton(
+                    isBoosting = hud.isBoosting,
+                    readyFraction = hud.boostReadyFraction,
+                    cooldownSeconds = hud.boostCooldownSeconds,
+                    onClick = viewModel::triggerBoost,
+                )
+            }
         }
 
         // Pause Overlay
@@ -266,7 +291,7 @@ fun GameScreen(
             CartoonResultCard(
                 hud = hud,
                 isTutorial = isTutorial,
-                hasNextLevel = isTutorial || (!hud.isDailyChallenge && hud.levelNumber < LevelCatalog.TOTAL_LEVELS),
+                hasNextLevel = isTutorial || (!hud.isDailyChallenge && !hud.isEndless && hud.levelNumber < LevelCatalog.TOTAL_LEVELS),
                 onNextLevel = viewModel::playNextLevel,
                 onRetry = viewModel::restartLevel,
                 onLevels = viewModel::openLevelSelect,
@@ -318,6 +343,7 @@ private fun TopHudOverlay(
                             text = when {
                                 hud.tutorialStep != TutorialStep.NONE -> hud.levelTitle.uppercase()
                                 hud.isDailyChallenge -> hud.levelTitle.uppercase()
+                                hud.isEndless -> "${hud.world.shortName} · ENDLESS"
                                 else -> "${hud.world.shortName} ${"%02d".format(hud.worldLevelNumber)}"
                             },
                             fontFamily = FredokaFontFamily,
@@ -361,7 +387,11 @@ private fun TopHudOverlay(
             ) {
                 CartoonChip(fillColor = CreamPanel, shadowColor = CreamShadow) {
                     Text(
-                        text = "${(hud.progress * 100).toInt()}%",
+                        text = if (hud.isEndless) {
+                            stringResource(R.string.hud_wave_fmt, hud.endlessWave)
+                        } else {
+                            "${(hud.progress * 100).toInt()}%"
+                        },
                         fontFamily = FredokaFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
@@ -411,8 +441,8 @@ private fun TopHudOverlay(
                 }
             }
             CartoonProgressBar(
-                fraction = hud.progress.coerceIn(0f, 1f),
-                fillColor = SunbeamGold,
+                fraction = if (hud.isEndless) ((hud.elapsedSeconds % 30) / 30f).coerceIn(0f, 1f) else hud.progress.coerceIn(0f, 1f),
+                fillColor = if (hud.isEndless) SkyTeal else SunbeamGold,
                 trackColor = InkEspresso.copy(alpha = 0.45f),
                 height = 10.dp,
                 modifier = Modifier.fillMaxWidth(),
@@ -435,7 +465,11 @@ private fun TopHudOverlay(
                         color = InkEspresso,
                     )
                     Text(
-                        text = "/ ${hud.targetScore}",
+                        text = if (hud.isEndless) {
+                            stringResource(R.string.hud_best_fmt, maxOf(hud.bestEndlessScore, hud.score))
+                        } else {
+                            "/ ${hud.targetScore}"
+                        },
                         fontFamily = FredokaFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 10.sp,
@@ -835,6 +869,138 @@ private fun CartoonBoostButton(
 }
 
 @Composable
+private fun ActivePowerUpStrip(
+    shieldSeconds: Int,
+    rapidFireSeconds: Int,
+    coinMagnetSeconds: Int,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = modifier.testTag("powerup_strip"),
+    ) {
+        if (shieldSeconds > 0) {
+            CartoonChip(fillColor = SkyTeal, shadowColor = SkyTealDeep) {
+                Icon(Icons.Rounded.Shield, null, tint = CreamHighlight, modifier = Modifier.size(14.dp))
+                Text(
+                    text = stringResource(R.string.powerup_shield, shieldSeconds),
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = CreamHighlight,
+                )
+            }
+        }
+        if (rapidFireSeconds > 0) {
+            CartoonChip(fillColor = TangerinePop, shadowColor = TangerineDeep) {
+                Icon(Icons.Rounded.ElectricBolt, null, tint = CreamHighlight, modifier = Modifier.size(14.dp))
+                Text(
+                    text = stringResource(R.string.powerup_rapid, rapidFireSeconds),
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = CreamHighlight,
+                )
+            }
+        }
+        if (coinMagnetSeconds > 0) {
+            CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
+                Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(14.dp))
+                Text(
+                    text = stringResource(R.string.powerup_magnet, coinMagnetSeconds),
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = InkEspresso,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartoonSpecialButton(
+    chargeFraction: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val clamped = chargeFraction.coerceIn(0f, 1f)
+    val ready = clamped >= 1f
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && ready) 0.90f else if (ready) 1.04f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "emp_scale",
+    )
+    val pressOffset by animateDpAsState(
+        targetValue = if (pressed && ready) 4.dp else 0.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessHigh),
+        label = "emp_press",
+    )
+
+    val fillColor = if (ready) BerryCoral else CreamShadow
+    val lipColor = if (ready) BerryCoralDeep else InkEspressoSoft
+    val contentTint = if (ready) CreamHighlight else InkEspresso
+    val cdText = stringResource(R.string.cd_emp_button)
+
+    Box(
+        modifier = modifier
+            .size(width = 68.dp, height = 74.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = ready,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .semantics { contentDescription = cdText }
+            .testTag("special_button"),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .offset(y = 5.dp)
+                .clip(CircleShape)
+                .background(lipColor)
+                .border(3.dp, InkEspresso, CircleShape),
+        )
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .offset(y = pressOffset)
+                .clip(CircleShape)
+                .background(fillColor)
+                .border(3.dp, InkEspresso, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height((68f * clamped).dp)
+                    .background(if (ready) SunbeamGold.copy(alpha = 0.25f) else BerryCoral.copy(alpha = 0.55f)),
+            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Rounded.Radar, null, tint = contentTint, modifier = Modifier.size(23.dp))
+                Text(
+                    text = if (ready) stringResource(R.string.action_emp) else "${(clamped * 100).toInt()}%",
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    color = contentTint,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun CartoonResultCard(
     hud: HudState,
     isTutorial: Boolean,
@@ -844,7 +1010,8 @@ private fun CartoonResultCard(
     onLevels: () -> Unit,
 ) {
     val isVictory = hud.phase == GamePhase.VICTORY
-    val titleColor = if (isVictory) SageGreen else BerryCoral
+    val isEndlessEnd = hud.isEndless && hud.phase == GamePhase.GAME_OVER
+    val titleColor = if (isVictory || isEndlessEnd) (if (isVictory) SageGreen else SkyTeal) else BerryCoral
     val stars = hud.starResult
 
     CartoonPanel(
@@ -865,6 +1032,7 @@ private fun CartoonResultCard(
             CartoonTitleText(
                 text = when {
                     isTutorial -> stringResource(R.string.tutorial_complete_title)
+                    isEndlessEnd -> stringResource(R.string.result_endless_title)
                     isVictory -> stringResource(R.string.result_victory_title)
                     else -> stringResource(R.string.result_defeat_title)
                 },
@@ -874,7 +1042,7 @@ private fun CartoonResultCard(
                 offsetY = 3.dp,
             )
 
-            if (!isTutorial) {
+            if (!isTutorial && !hud.isEndless) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (i in 1..3) {
                         val earned = isVictory && i <= stars.starsEarned
@@ -890,7 +1058,7 @@ private fun CartoonResultCard(
                 }
             }
 
-            if (isVictory && (stars.coinsEarnedTotal > 0 || stars.xpEarnedTotal > 0 || stars.isNewBestScore || stars.leveledUp || stars.droppedGearLabel.isNotBlank())) {
+            if ((isVictory || isEndlessEnd) && (stars.coinsEarnedTotal > 0 || stars.xpEarnedTotal > 0 || stars.isNewBestScore || stars.leveledUp || stars.droppedGearLabel.isNotBlank())) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -977,24 +1145,30 @@ private fun CartoonResultCard(
             }
 
             if (!isTutorial) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(CreamShadow.copy(alpha = 0.65f))
-                        .border(2.dp, InkEspresso, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    CartoonStarGoalRow(stringResource(R.string.goal_complete), isVictory && stars.completed)
-                    CartoonStarGoalRow(stringResource(R.string.goal_hull), isVictory && stars.aboveHalfHealth)
-                    CartoonStarGoalRow(stringResource(R.string.goal_score_fmt, hud.targetScore), isVictory && stars.reachedTargetScore)
+                if (!hud.isEndless) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(CreamShadow.copy(alpha = 0.65f))
+                            .border(2.dp, InkEspresso, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        CartoonStarGoalRow(stringResource(R.string.goal_complete), isVictory && stars.completed)
+                        CartoonStarGoalRow(stringResource(R.string.goal_hull), isVictory && stars.aboveHalfHealth)
+                        CartoonStarGoalRow(stringResource(R.string.goal_score_fmt, hud.targetScore), isVictory && stars.reachedTargetScore)
+                    }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     CartoonResultStat(stringResource(R.string.stat_score), hud.score.toString())
                     CartoonResultStat(stringResource(R.string.stat_destroyed), hud.destroyedCount.toString())
                     CartoonResultStat(stringResource(R.string.stat_time), formatClock(hud.elapsedSeconds))
-                    CartoonResultStat(stringResource(R.string.stat_hull_left), "${hud.hp}%")
+                    if (hud.isEndless) {
+                        CartoonResultStat("WAVE", hud.endlessWave.toString())
+                    } else {
+                        CartoonResultStat(stringResource(R.string.stat_hull_left), "${hud.hp}%")
+                    }
                 }
             }
 

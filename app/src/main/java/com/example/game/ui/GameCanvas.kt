@@ -302,9 +302,18 @@ fun GameCanvas(
                 }
             }
 
-            // Player twin wingtip thruster ribbons & third-person chase drone
+            // Collectible power-up rings ahead of the drone
+            for (i in engine.powerUpPool.indices) {
+                val pu = engine.powerUpPool[i]
+                if (pu.active && pu.z > engine.player.droneZ) {
+                    drawPowerUpRing(pu, centerX, horizonY, focal, engine.player.camX, engine.player.camY, reusablePath)
+                }
+            }
+
+            // Player twin wingtip thruster ribbons & third-person chase drone + shield bubble
             drawPlayerThrusterTrails(engine.trailSamples, activeSkin, centerX, horizonY, focal, engine.player.camX, engine.player.camY, isCartoon)
             drawThirdPersonPlayerDrone(engine.player, activeSkin, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, isCartoon, timeSec)
+            drawPlayerShieldBubble(engine.player, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
 
             // Enemies overtaking/retreating closer to the chase camera draw in front of the player drone
             for (i in 0 until enemySortBuffer.size) {
@@ -319,6 +328,13 @@ fun GameCanvas(
                     EnemyKind.INTERCEPTOR -> drawInterceptorDrone(e, palette, isLocked, isCartoon, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
                     EnemyKind.TURRET -> drawTurret(e, palette, isLocked, isCartoon, reusablePath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
                     EnemyKind.MINI_BOSS -> drawMiniBoss(e, palette, isLocked, isCartoon, reusablePath, reusableAccentPath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
+                }
+            }
+
+            for (i in engine.powerUpPool.indices) {
+                val pu = engine.powerUpPool[i]
+                if (pu.active && pu.z <= engine.player.droneZ) {
+                    drawPowerUpRing(pu, centerX, horizonY, focal, engine.player.camX, engine.player.camY, reusablePath)
                 }
             }
 
@@ -338,8 +354,14 @@ fun GameCanvas(
                 val pop = engine.popupPool[i]
                 if (pop.active) drawScorePopup(pop, popupPaint, popupStrokePaint, isCartoon, centerX, horizonY, focal, engine.player.camX, engine.player.camY)
             }
+
+            // EMP shockwave expands outward from the player drone
+            drawEmpShockwave(engine.player, centerX, horizonY, focal, engine.player.camX, engine.player.camY)
         }
         drawContext.canvas.restore()
+
+        // Dynamic world weather (snow squalls, neon rain + lightning, sand gusts, meteor showers)
+        drawDynamicWeather(world, w, h, horizonY, timeSec, engine.player.boostBlend)
 
         if (engine.player.boostBlend > 0.02f) {
             drawBoostSpeedLines(w, h, centerX, horizonY, engine.player.boostBlend, if (isCartoon) CreamHighlight else activeSkin.boostColor, timeSec)
@@ -351,6 +373,7 @@ fun GameCanvas(
         val reticleAimX = (engine.player.droneX - engine.player.camX) / GameEngine.AIM_CONVERGE_Z + engine.player.aimX * 0.42f
         val reticleAimY = (engine.player.droneY - engine.player.camY) / GameEngine.AIM_CONVERGE_Z + engine.player.aimY * 0.25f
         drawFpvReticleAndHorizon(centerX, horizonY, focal, reticleAimX, reticleAimY, engine.player.lockPulse, engine.hitMarkerFlash, if (isCartoon) CreamHighlight else activeSkin.reticleColor, isCartoon, bankDeg, timeSec)
+        drawDirectionalDamageArrow(w, h, engine.player.hitDirFlash, engine.player.lastHitDirX, reusablePath)
         drawVignetteAndDamage(w, h, engine.player.damageFlash, engine.player.boostBlend, if (isCartoon) SunbeamGold else activeSkin.boostColor, isCartoon)
     }
 }

@@ -113,6 +113,7 @@ fun MainMenuScreen(
 ) {
     val frameTick = remember { mutableLongStateOf(0L) }
     val reusablePath = remember { Path() }
+    val reusableStripePath = remember { Path() }
     var showSceneryPicker by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -130,6 +131,7 @@ fun MainMenuScreen(
                 activeSkin = activeSkin,
                 t = t,
                 path = reusablePath,
+                stripePath = reusableStripePath,
             )
         }
 
@@ -368,6 +370,25 @@ fun MainMenuScreen(
                         fontSize = 13.sp,
                         color = InkEspresso,
                     )
+                    if (progress.claimableAchievementsCount > 0) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(SunbeamGold)
+                                .border(2.dp, InkEspresso, CircleShape)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
+                                .testTag("menu_garage_claim_badge"),
+                        ) {
+                            Text(
+                                text = "${progress.claimableAchievementsCount}",
+                                fontFamily = FredokaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                                color = InkEspresso,
+                            )
+                        }
+                    }
                 }
             }
 

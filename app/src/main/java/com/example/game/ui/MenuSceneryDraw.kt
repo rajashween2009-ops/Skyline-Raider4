@@ -32,6 +32,7 @@ internal fun DrawScope.drawMenuSceneryBackdrop(
     activeSkin: DroneSkin,
     t: Float,
     path: Path,
+    stripePath: Path,
 ) {
     when (world) {
         WorldId.DESERT_CANYON -> drawDesertMenuBackdrop(t, path)
@@ -40,7 +41,7 @@ internal fun DrawScope.drawMenuSceneryBackdrop(
         WorldId.ROADWAYS -> drawRoadwaysMenuBackdrop(t, path)
         WorldId.SPACE -> drawSpaceMenuBackdrop(t, path)
     }
-    drawHeroMenuDrone(activeSkin, t, path)
+    drawHeroMenuDrone(activeSkin, t, path, stripePath)
 }
 
 private fun DrawScope.drawDesertMenuBackdrop(t: Float, path: Path) {
@@ -405,58 +406,50 @@ private fun DrawScope.drawSpaceMenuBackdrop(t: Float, path: Path) {
     drawOval(InkEspresso, Offset(w * 0.78f, h * 0.81f), Size(96f, 28f), style = Stroke(3f))
 }
 
-private fun DrawScope.drawHeroMenuDrone(skin: DroneSkin, t: Float, path: Path) {
+private fun DrawScope.drawHeroMenuDrone(
+    skin: DroneSkin,
+    t: Float,
+    path: Path,
+    stripePath: Path,
+) {
     val w = size.width
     val h = size.height
-    val droneX = w * 0.75f + sin(t * 1.4f) * 16f
-    val droneY = h * 0.50f + cos(t * 2.3f) * 14f
-    val droneTilt = sin(t * 1.8f) * 9f
-    val ds = h * 0.0022f
+    val droneX = w * 0.76f + sin(t * 1.35f) * 16f
+    val droneY = h * 0.49f + cos(t * 2.2f) * 13f
+    val droneTilt = -12f + sin(t * 1.7f) * 8f
+    val radius = h * 0.088f
 
-    // Exhaust cartoon puffs trailing behind the drone
+    // Soft backlit aura so every drone silhouette pops cleanly against all 5 sceneries
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(skin.laserColor.copy(alpha = 0.28f), Color.Transparent),
+            center = Offset(droneX, droneY),
+            radius = radius * 2.4f,
+        ),
+        radius = radius * 2.4f,
+        center = Offset(droneX, droneY),
+    )
+
+    // Exhaust cartoon puffs drifting below/behind the drone
     for (i in 0 until 4) {
-        val age = ((t * 2.6f + i * 0.25f) % 1f)
-        val ex = droneX - ds * (36f + age * 70f)
-        val ey = droneY + ds * (8f + sin(t * 5f + i) * 4f)
-        val er = ds * (14f * (1f - age * 0.55f))
-        drawCircle(CreamHighlight.copy(alpha = (1f - age) * 0.85f), er, Offset(ex, ey))
-        drawCircle(InkEspresso.copy(alpha = (1f - age) * 0.75f), er, Offset(ex, ey), style = Stroke(3f))
+        val age = ((t * 2.5f + i * 0.25f) % 1f)
+        val ex = droneX - radius * (0.2f + age * 0.55f) + sin(t * 5f + i) * 5f
+        val ey = droneY + radius * (0.48f + age * 1.15f)
+        val er = radius * (0.22f * (1f - age * 0.55f))
+        drawCircle(CreamHighlight.copy(alpha = (1f - age) * 0.8f), er, Offset(ex, ey))
+        drawCircle(InkEspresso.copy(alpha = (1f - age) * 0.65f), er, Offset(ex, ey), style = Stroke(2.6f))
     }
 
-    rotate(degrees = droneTilt, pivot = Offset(droneX, droneY)) {
-        // Chunky wings tinted with active drone skin
-        path.reset()
-        path.moveTo(droneX - ds * 42f, droneY - ds * 12f)
-        path.lineTo(droneX + ds * 16f, droneY - ds * 24f)
-        path.lineTo(droneX + ds * 56f, droneY + ds * 6f)
-        path.lineTo(droneX + ds * 8f, droneY + ds * 24f)
-        path.lineTo(droneX - ds * 46f, droneY + ds * 16f)
-        path.close()
-        drawPath(path, skin.podColor)
-        drawPath(path, InkEspresso, style = Stroke(width = 5f, join = StrokeJoin.Round))
-
-        // Comic accent wing stripe
-        path.reset()
-        path.moveTo(droneX - ds * 16f, droneY - ds * 14f)
-        path.lineTo(droneX + ds * 14f, droneY - ds * 18f)
-        path.lineTo(droneX + ds * 26f, droneY + ds * 10f)
-        path.lineTo(droneX - ds * 8f, droneY + ds * 18f)
-        path.close()
-        drawPath(path, skin.laserColor)
-        drawPath(path, InkEspresso, style = Stroke(width = 4f, join = StrokeJoin.Round))
-
-        // Rounded glossy cockpit canopy bubble
-        drawOval(CreamHighlight, Offset(droneX + ds * 2f, droneY - ds * 22f), Size(ds * 34f, ds * 22f))
-        drawOval(skin.boostColor, Offset(droneX + ds * 6f, droneY - ds * 19f), Size(ds * 26f, ds * 15f))
-        drawOval(CreamHighlight.copy(alpha = 0.85f), Offset(droneX + ds * 10f, droneY - ds * 17f), Size(ds * 11f, ds * 5f))
-        drawOval(InkEspresso, Offset(droneX + ds * 2f, droneY - ds * 22f), Size(ds * 34f, ds * 22f), style = Stroke(width = 4.5f))
-
-        // Glowing rear thruster nozzle
-        val flicker = 0.85f + sin(t * 28f) * 0.15f
-        drawCircle(skin.boostColor, ds * 13f * flicker, Offset(droneX - ds * 44f, droneY + ds * 3f))
-        drawCircle(CreamHighlight, ds * 7f * flicker, Offset(droneX - ds * 44f, droneY + ds * 3f))
-        drawCircle(InkEspresso, ds * 13f * flicker, Offset(droneX - ds * 44f, droneY + ds * 3f), style = Stroke(4f))
-    }
+    drawDroneSilhouette(
+        skin = skin,
+        cx = droneX,
+        cy = droneY,
+        r = radius,
+        bankDeg = droneTilt,
+        timeSec = t,
+        wingPath = path,
+        stripePath = stripePath,
+    )
 }
 
 private fun DrawScope.drawMenuCloud(w: Float, xFrac: Float, y: Float, scale: Float) {

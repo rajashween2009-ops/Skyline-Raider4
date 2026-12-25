@@ -28,6 +28,7 @@ data class LevelConfig(
     val bossHp: Int = 0,
     val bossName: String = "",
     val isDailyChallenge: Boolean = false,
+    val isEndless: Boolean = false,
     val isTutorial: Boolean = false,
 )
 
@@ -225,6 +226,44 @@ object LevelCatalog {
             enableTurrets = true,
             enableInterceptors = true,
             isDailyChallenge = true,
+        )
+    }
+
+    fun buildEndlessLevel(world: WorldId): LevelConfig {
+        val baseSpeed = when (world) {
+            WorldId.DESERT_CANYON -> 41f
+            WorldId.NEON_CITY -> 46f
+            WorldId.SNOWY_MOUNTAINS -> 49f
+            WorldId.ROADWAYS -> 52f
+            WorldId.SPACE -> 56f
+        }
+        val bossName = when (world) {
+            WorldId.DESERT_CANYON -> "REDLINE DREADNOUGHT"
+            WorldId.NEON_CITY -> "CYBER AEGIS"
+            WorldId.SNOWY_MOUNTAINS -> "GLACIER TITAN"
+            WorldId.ROADWAYS -> "HIGHWAY COLOSSUS"
+            WorldId.SPACE -> "ORBITAL OVERLORD"
+        }
+        return LevelConfig(
+            number = 950 + world.index,
+            world = world,
+            worldLevelNumber = 0,
+            title = "Endless: ${world.shortName}",
+            tag = "ENDLESS",
+            durationSeconds = 9999f,
+            targetScore = 5000,
+            forwardSpeed = baseSpeed,
+            maxSimultaneousEnemies = 6,
+            spawnIntervalSeconds = 2.0f,
+            enemyFireCooldownScale = 0.78f,
+            enableMovingObstacles = true,
+            obstacleIntervalSeconds = 4.4f,
+            enableTurrets = true,
+            enableInterceptors = true,
+            hasMiniBoss = false,
+            bossHp = 1100 + world.index * 320,
+            bossName = bossName,
+            isEndless = true,
         )
     }
 

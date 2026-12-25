@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.SoundPool
 import com.example.game.assets.GameAssetIds
+import com.example.game.assets.WorldId
 
 /**
  * Offline SoundPool SFX + MediaPlayer looping background music manager.
@@ -34,6 +35,7 @@ class GameAudioManager(context: Context) {
         }
 
     private var appInForeground: Boolean = true
+    private var lastAppliedRate: Float = 1f
 
     init {
         val attrs = AudioAttributes.Builder()
@@ -116,6 +118,38 @@ class GameAudioManager(context: Context) {
     fun playEnemyCharge() {
         if (!isSfxEnabled) return
         soundPool.play(enemyChargeId, 0.24f, 0.24f, 1, 0, 0.98f + (Math.random().toFloat() * 0.08f))
+    }
+
+    fun playPowerUp() {
+        if (!isSfxEnabled) return
+        soundPool.play(levelClearId, 0.56f, 0.56f, 2, 0, 1.38f)
+    }
+
+    fun playEmpPulse() {
+        if (!isSfxEnabled) return
+        soundPool.play(boostId, 0.80f, 0.80f, 3, 0, 0.72f)
+        soundPool.play(enemyExplodeId, 0.55f, 0.55f, 2, 0, 1.25f)
+    }
+
+    fun setWorldAudioProfile(world: WorldId, isBoosting: Boolean) {
+        val baseRate = when (world) {
+            WorldId.DESERT_CANYON -> 1.00f
+            WorldId.NEON_CITY -> 1.07f
+            WorldId.SNOWY_MOUNTAINS -> 0.92f
+            WorldId.ROADWAYS -> 1.03f
+            WorldId.SPACE -> 0.88f
+        }
+        val targetRate = (if (isBoosting) baseRate + 0.09f else baseRate).coerceIn(0.75f, 1.35f)
+        if (kotlin.math.abs(targetRate - lastAppliedRate) < 0.02f) return
+        lastAppliedRate = targetRate
+        val mp = musicPlayer ?: return
+        try {
+            if (isMusicEnabled && appInForeground && mp.isPlaying) {
+                mp.playbackParams = mp.playbackParams.setSpeed(targetRate).setPitch(if (isBoosting) 1.05f else 1.0f)
+            }
+        } catch (_: Throwable) {
+            // Safe fallback on devices without PlaybackParams support
+        }
     }
 
     fun release() {

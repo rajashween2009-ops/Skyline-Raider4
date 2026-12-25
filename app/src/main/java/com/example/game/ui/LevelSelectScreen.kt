@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CardGiftcard
@@ -106,6 +107,7 @@ fun LevelSelectScreen(
     progress: ProgressSnapshot,
     onSelectWorld: (WorldId) -> Unit,
     onSelectLevel: (Int) -> Unit,
+    onStartEndless: (WorldId) -> Unit,
     onOpenDrones: () -> Unit,
     onOpenGarage: () -> Unit,
     onBackToMenu: () -> Unit,
@@ -520,32 +522,82 @@ fun LevelSelectScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
 
-                                CartoonButton(
-                                    onClick = { onSelectLevel(focusedConfig.number) },
-                                    enabled = focusedRecord.isUnlocked,
-                                    fillColor = if (focusedConfig.hasMiniBoss) BerryCoral else SageGreen,
-                                    shadowColor = if (focusedConfig.hasMiniBoss) BerryCoralDeep else SageGreenDeep,
-                                    cornerRadius = 16.dp,
-                                    lipHeight = 5.dp,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(52.dp)
-                                        .testTag("story_launch_button"),
+                                val bestEndless = progress.endlessBestScores[selectedWorld] ?: 0
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = if (focusedRecord.isUnlocked) Icons.Rounded.PlayArrow else Icons.Rounded.Lock,
-                                        contentDescription = null,
-                                        tint = if (focusedConfig.hasMiniBoss) CreamHighlight else InkEspresso,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(
-                                        text = if (focusedRecord.isUnlocked) stringResource(R.string.story_play_mission) else stringResource(R.string.status_locked),
-                                        fontFamily = FredokaFontFamily,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        color = if (focusedConfig.hasMiniBoss) CreamHighlight else InkEspresso,
-                                    )
+                                    CartoonButton(
+                                        onClick = { onSelectLevel(focusedConfig.number) },
+                                        enabled = focusedRecord.isUnlocked,
+                                        fillColor = if (focusedConfig.hasMiniBoss) BerryCoral else SageGreen,
+                                        shadowColor = if (focusedConfig.hasMiniBoss) BerryCoralDeep else SageGreenDeep,
+                                        cornerRadius = 15.dp,
+                                        lipHeight = 5.dp,
+                                        contentPaddingHorizontal = 8.dp,
+                                        modifier = Modifier
+                                            .weight(1.15f)
+                                            .height(52.dp)
+                                            .testTag("story_launch_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (focusedRecord.isUnlocked) Icons.Rounded.PlayArrow else Icons.Rounded.Lock,
+                                            contentDescription = null,
+                                            tint = if (focusedConfig.hasMiniBoss) CreamHighlight else InkEspresso,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                        Spacer(Modifier.width(3.dp))
+                                        Text(
+                                            text = if (focusedRecord.isUnlocked) stringResource(R.string.story_play_mission) else stringResource(R.string.status_locked),
+                                            fontFamily = FredokaFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = if (focusedConfig.hasMiniBoss) CreamHighlight else InkEspresso,
+                                        )
+                                    }
+
+                                    CartoonButton(
+                                        onClick = { onStartEndless(selectedWorld) },
+                                        fillColor = SkyTeal,
+                                        shadowColor = SkyTealDeep,
+                                        cornerRadius = 15.dp,
+                                        lipHeight = 5.dp,
+                                        contentPaddingHorizontal = 6.dp,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(52.dp)
+                                            .testTag("endless_launch_button"),
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.AllInclusive,
+                                                    contentDescription = null,
+                                                    tint = CreamHighlight,
+                                                    modifier = Modifier.size(15.dp),
+                                                )
+                                                Spacer(Modifier.width(3.dp))
+                                                Text(
+                                                    text = stringResource(R.string.action_endless),
+                                                    fontFamily = FredokaFontFamily,
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 11.sp,
+                                                    color = CreamHighlight,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                            if (bestEndless > 0) {
+                                                Text(
+                                                    text = stringResource(R.string.hud_best_fmt, bestEndless),
+                                                    fontFamily = FredokaFontFamily,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 9.sp,
+                                                    color = SunbeamGold,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

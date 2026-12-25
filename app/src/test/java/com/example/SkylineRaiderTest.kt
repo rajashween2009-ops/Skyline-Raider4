@@ -560,4 +560,81 @@ class SkylineRaiderTest {
         assertTrue("Snow Land should include seals", com.example.game.model.CritterKind.SEAL in snowCritters)
         assertTrue("Snow Land should include glaciers", com.example.game.model.CritterKind.GLACIER in snowCritters)
     }
+
+    @Test
+    fun `saved scenery persists and strictly rejects locked worlds`() {
+        val storage = InMemoryProgressStorage()
+        val store = LevelProgressStore(storage)
+        assertEquals(WorldId.DESERT_CANYON, store.getSelectedScenery())
+        assertFalse(store.setSelectedScenery(WorldId.SNOWY_MOUNTAINS))
+        assertEquals(WorldId.DESERT_CANYON, store.getSelectedScenery())
+
+        // Earn 12 stars -> unlocks Neon City
+        for (lvl in 1..4) store.recordLevelCompletion(lvl, starsEarned = 3, score = 4000)
+        assertTrue(store.setSelectedScenery(WorldId.NEON_CITY))
+        assertFalse(store.setSelectedScenery(WorldId.SNOWY_MOUNTAINS))
+
+        // Reloading store from same storage keeps chosen scenery
+        val reloaded = LevelProgressStore(storage)
+        assertEquals(WorldId.NEON_CITY, reloaded.getSelectedScenery())
+        assertEquals(WorldId.NEON_CITY, reloaded.snapshot().selectedScenery)
+    }
+
+    @Test
+    fun `achievements unlock and claim idempotently awarding coins and xp once`() {
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        assertNull(store.claimAchievement("first_clear"))
+
+        store.recordLevelCompletion(1, starsEarned = 1, score = 1000)
+        val snapUnlocked = store.snapshot()
+        assertTrue(snapUnlocked.claimableAchievementsCount >= 1)
+
+        val coinsBefore = store.getCoins()
+        val xpBefore = store.getTotalXp()
+        val claimed = store.claimAchievement("first_clear")!!
+        assertEquals(coinsBefore + claimed.rewardCoins, store.getCoins())
+        assertEquals(xpBefore + claimed.rewardXp, store.getTotalXp())
+
+        // Double-claim must fail and grant nothing extra
+        assertNull(store.claimAchievement("first_clear"))
+        assertEquals(coinsBefore + claimed.rewardCoins, store.getCoins())
+        assertEquals(xpBefore + claimed.rewardXp, store.getTotalXp())
+    }
+
+    @Test
+    fun `endless mode records best score and survival time, and EMP clears enemy bolts and damages enemies`() {
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        val endlessCfg = LevelCatalog.buildEndlessLevel(WorldId.DESERT_CANYON)
+        assertTrue(endlessCfg.isEndless)
+        assertTrue(endlessCfg.durationSeconds > 1000f)
+
+        assertTrue(store.recordEndlessRun(WorldId.DESERT_CANYON, score = 2400, seconds = 95))
+        assertEquals(2400, store.getEndlessBestScore(WorldId.DESERT_CANYON))
+        assertEquals(95, store.getEndlessBestSecondsOverall())
+        assertFalse(store.recordEndlessRun(WorldId.DESERT_CANYON, score = 1200, seconds = 40))
+        assertEquals(2400, store.getEndlessBestScore(WorldId.DESERT_CANYON))
+        assertEquals(95, store.getEndlessBestSecondsOverall())
+        assertTrue(store.evaluateAchievements().first { it.def.id == "endless_90" }.canClaim)
+
+        // EMP special wipes enemy projectiles and damages active enemies
+        val engine = GameEngine()
+        engine.startLevelConfig(endlessCfg)
+        repeat(30) { engine.step(0.05f) }
+        val bolt = engine.projectilePool.first()
+        bolt.active = true
+        bolt.fromPlayer = false
+        bolt.x = 0f; bolt.y = 0f; bolt.z = 20f; bolt.life = 0f; bolt.maxLife = 5f
+        val enemy = engine.enemies.firstOrNull()
+        val hpBefore = enemy?.hp ?: 0
+
+        assertFalse(engine.triggerSpecial()) // not charged yet
+        engine.player.specialCharge = 1f
+        assertTrue(engine.triggerSpecial())
+        assertFalse("EMP must clear enemy projectiles", bolt.active)
+        assertEquals(0f, engine.player.specialCharge, 0.001f)
+        if (enemy != null) {
+            assertTrue("EMP must damage or destroy enemies", enemy.hp < hpBefore || enemy !in engine.enemies)
+        }
+    }
 }
+

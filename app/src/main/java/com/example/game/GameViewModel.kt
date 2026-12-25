@@ -48,13 +48,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedWorld = MutableStateFlow(WorldId.DESERT_CANYON)
     val selectedWorld: StateFlow<WorldId> = _selectedWorld.asStateFlow()
 
-    private val _activeScenery = MutableStateFlow(WorldId.DESERT_CANYON)
+    private val _activeScenery = MutableStateFlow(progressStore.getSelectedScenery())
     val activeScenery: StateFlow<WorldId> = _activeScenery.asStateFlow()
 
     private val _garageInitialTab = MutableStateFlow(0)
     val garageInitialTab: StateFlow<Int> = _garageInitialTab.asStateFlow()
 
-    private val _hudState = MutableStateFlow(engine.toHudState(isSfxEnabled = _progress.value.settings.sfxEnabled))
+    private val _hudState = MutableStateFlow(syncHudSnapshot())
     val hudState: StateFlow<HudState> = _hudState.asStateFlow()
 
     private var settingsReturnScreen: AppScreen = AppScreen.MAIN_MENU
@@ -100,7 +100,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val dailyCfg = LevelCatalog.buildDailyChallenge(LevelCatalog.todayDateKey())
         val snap = _progress.value
         engine.startLevelConfig(dailyCfg, snap.upgrades, snap.effectiveStats)
-        _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+        _hudState.value = syncHudSnapshot()
+        _screen.value = AppScreen.GAMEPLAY
+    }
+
+    fun startEndless(world: WorldId) {
+        refreshProgress()
+        if (!progressStore.isWorldUnlocked(world)) return
+        completionRecordedForRun = false
+        _selectedWorld.value = world
+        _activeScenery.value = world
+        progressStore.setSelectedScenery(world)
+        val snap = _progress.value
+        engine.startLevelConfig(LevelCatalog.buildEndlessLevel(world), snap.upgrades, snap.effectiveStats)
+        audio.setWorldAudioProfile(world, false)
+        _hudState.value = syncHudSnapshot()
         _screen.value = AppScreen.GAMEPLAY
     }
 
@@ -123,20 +137,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectScenery(world: WorldId): Boolean {
         refreshProgress()
-        if (!progressStore.isWorldUnlocked(world)) {
+        if (!progressStore.setSelectedScenery(world)) {
             return false
         }
         _activeScenery.value = world
         _selectedWorld.value = world
         audio.playEnemyHit()
         haptics.pulseLight()
+        refreshProgress()
         return true
     }
 
     fun openGarage(initialTab: Int = 0) {
         refreshProgress()
         garageReturnScreen = if (_screen.value == AppScreen.LEVEL_SELECT) AppScreen.LEVEL_SELECT else AppScreen.MAIN_MENU
-        _garageInitialTab.value = initialTab.coerceIn(0, 3)
+        _garageInitialTab.value = initialTab.coerceIn(0, 4)
         _screen.value = AppScreen.GARAGE
     }
 
@@ -193,17 +208,26 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun claimAchievement(id: String) {
+        if (progressStore.claimAchievement(id) != null) {
+            audio.playLevelClear()
+            haptics.pulseBoost()
+            refreshProgress()
+        }
+    }
+
     fun playLevel(levelNumber: Int) {
         if (!progressStore.isLevelUnlocked(levelNumber)) return
         completionRecordedForRun = false
         val cfg = LevelCatalog.getLevel(levelNumber)
         _selectedWorld.value = cfg.world
-        if (progressStore.isWorldUnlocked(cfg.world)) {
+        if (progressStore.setSelectedScenery(cfg.world)) {
             _activeScenery.value = cfg.world
         }
         val snap = _progress.value
         engine.startLevelConfig(cfg, snap.upgrades, snap.effectiveStats)
-        _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+        audio.setWorldAudioProfile(cfg.world, false)
+        _hudState.value = syncHudSnapshot()
         _screen.value = AppScreen.GAMEPLAY
     }
 
@@ -213,8 +237,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             playLevel(1)
             return
         }
-        if (engine.levelConfig.isDailyChallenge) {
-            openLevelSelect()
+        if (engine.levelConfig.isDailyChallenge || engine.levelConfig.isEndless) {
+            openLevelSelect(engine.levelConfig.world)
             return
         }
         val next = engine.levelConfig.number + 1
@@ -254,7 +278,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun triggerBoost() {
         if (engine.triggerBoost()) {
-            _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+            _hudState.value = syncHudSnapshot()
+        }
+    }
+
+    fun triggerSpecial() {
+        if (engine.triggerSpecial()) {
+            _hudState.value = syncHudSnapshot()
         }
     }
 
@@ -262,6 +292,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (_screen.value != AppScreen.GAMEPLAY) return
 
         engine.step(dtSeconds)
+        audio.setWorldAudioProfile(engine.levelConfig.world, engine.player.isBoosting)
         engine.drainAudioCues { cue ->
             when (cue) {
                 AudioCue.LASER -> audio.playLaser()
@@ -271,6 +302,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 AudioCue.PLAYER_HIT -> audio.playPlayerHit()
                 AudioCue.BOOST -> audio.playBoost()
                 AudioCue.LEVEL_CLEAR -> audio.playLevelClear()
+                AudioCue.POWER_UP -> audio.playPowerUp()
+                AudioCue.EMP_PULSE -> audio.playEmpPulse()
             }
         }
         engine.drainHapticCues { cue ->
@@ -288,9 +321,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        if (engine.phase == GamePhase.GAME_OVER && engine.levelConfig.isEndless && !completionRecordedForRun) {
+            completionRecordedForRun = true
+            handleEndlessGameOverRewards()
+            return
+        }
+
         val current = _hudState.value
         val newPhase = engine.phase
         val lockedNow = engine.player.lockedEnemyId != null && newPhase == GamePhase.PLAYING
+        val specialNow = engine.player.specialCharge.coerceIn(0f, 1f)
+        val shieldSecNow = kotlin.math.ceil(engine.player.shieldTimer.coerceAtLeast(0f)).toInt()
+        val rapidSecNow = kotlin.math.ceil(engine.player.rapidFireTimer.coerceAtLeast(0f)).toInt()
+        val magnetSecNow = kotlin.math.ceil(engine.player.coinMagnetTimer.coerceAtLeast(0f)).toInt()
         val urgentChange = newPhase != current.phase ||
             engine.isPaused != current.isPaused ||
             engine.tutorialStep != current.tutorialStep ||
@@ -299,12 +342,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             engine.coinsEarnedRun != current.coinsRun ||
             engine.comboMultiplier != current.comboMultiplier ||
             engine.player.isBoosting != current.isBoosting ||
+            engine.endlessWave != current.endlessWave ||
+            (specialNow >= 1f) != (current.specialChargeFraction >= 1f) ||
+            shieldSecNow != current.shieldSeconds ||
+            rapidSecNow != current.rapidFireSeconds ||
+            magnetSecNow != current.coinMagnetSeconds ||
             lockedNow != current.isLocked
 
         if (urgentChange || frameNanos - lastHudSyncNanos >= HUD_SYNC_INTERVAL_NANOS) {
             lastHudSyncNanos = frameNanos
-            val updated = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
-            val keptStar = if (newPhase == GamePhase.VICTORY && completionRecordedForRun) current.starResult else updated.starResult
+            val updated = syncHudSnapshot()
+            val keepResult = completionRecordedForRun &&
+                (newPhase == GamePhase.VICTORY || (newPhase == GamePhase.GAME_OVER && engine.levelConfig.isEndless))
+            val keptStar = if (keepResult) current.starResult else updated.starResult
             val merged = updated.copy(starResult = keptStar)
             if (merged != current) {
                 _hudState.value = merged
@@ -331,6 +381,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        recordRunMilestones()
         progressStore.addCoins(runCoins)
         val dropId = engine.droppedGearIdRun
             ?: RpgCatalog.pickDropGear(cfg.world, cfg.hasMiniBoss, ((engine.score % 97) / 97f)).id
@@ -344,7 +395,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (cfg.isDailyChallenge) {
             val dailyBonus = progressStore.claimDailyChallenge(LevelCatalog.todayDateKey())
             refreshProgress()
-            _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled).copy(
+            _hudState.value = syncHudSnapshot().copy(
                 starResult = engine.starResult.copy(
                     coinsEarnedTotal = runCoins + dailyBonus + salvageCoins,
                     dailyBonusCoins = dailyBonus,
@@ -365,7 +416,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             score = engine.score,
         )
         refreshProgress()
-        _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled).copy(
+        _hudState.value = syncHudSnapshot().copy(
             starResult = engine.starResult.copy(
                 isNewBestScore = reward.isNewBestScore,
                 coinsEarnedTotal = runCoins + reward.totalBonusCoins + salvageCoins,
@@ -379,17 +430,54 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    private fun handleEndlessGameOverRewards() {
+        val cfg = engine.levelConfig
+        recordRunMilestones()
+        val runCoins = engine.coinsEarnedRun
+        progressStore.addCoins(runCoins)
+        val totalXpEarned = (engine.xpEarnedRun * engine.appliedStats.xpMultiplier).toInt()
+        val xpRes = progressStore.addXp(totalXpEarned)
+        val isNewBest = progressStore.recordEndlessRun(
+            world = cfg.world,
+            score = engine.score,
+            seconds = engine.elapsedSeconds.toInt(),
+        )
+        refreshProgress()
+        _hudState.value = syncHudSnapshot().copy(
+            starResult = engine.starResult.copy(
+                isNewBestScore = isNewBest,
+                coinsEarnedTotal = runCoins,
+                xpEarnedTotal = totalXpEarned,
+                leveledUp = xpRes.leveledUp,
+                newPilotLevel = xpRes.info.level,
+            ),
+        )
+    }
+
+    private fun recordRunMilestones() {
+        progressStore.recordBestCombo(engine.bestComboRun)
+        repeat(engine.bossesDefeatedRun) {
+            progressStore.addBossDefeated()
+        }
+    }
+
     fun restartLevel() {
         completionRecordedForRun = false
         val snap = _progress.value
         engine.startLevelConfig(engine.levelConfig, snap.upgrades, snap.effectiveStats)
-        _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)
+        audio.setWorldAudioProfile(engine.levelConfig.world, false)
+        _hudState.value = syncHudSnapshot()
     }
 
     fun toggleSfxQuick() {
         val s = _progress.value.settings
         updateSettings(s.copy(sfxEnabled = !s.sfxEnabled))
     }
+
+    private fun syncHudSnapshot(): HudState =
+        engine.toHudState(isSfxEnabled = audio.isSfxEnabled).copy(
+            bestEndlessScore = progressStore.getEndlessBestScore(engine.levelConfig.world),
+        )
 
     private fun applySettings(settings: GameSettings) {
         audio.isSfxEnabled = settings.sfxEnabled

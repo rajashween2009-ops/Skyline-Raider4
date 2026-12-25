@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.game.assets.DroneSkin
 import com.example.game.assets.DroneSkinCatalog
+import com.example.game.data.AchievementStatus
 import com.example.game.data.DroneUpgrades
 import com.example.game.data.EffectiveDroneStats
 import com.example.game.data.GearItem
@@ -97,11 +101,12 @@ fun GarageScreen(
     onBuyOrEquipSkin: (String) -> Unit,
     onUnlockSkill: (String) -> Unit,
     onEquipGear: (String) -> Unit,
+    onClaimAchievement: (String) -> Unit,
     onBack: () -> Unit,
     initialTab: Int = 0,
     modifier: Modifier = Modifier,
 ) {
-    var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) } // 0=Upgrades, 1=Skills, 2=Gear, 3=Drones
+    var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 4)) } // 0=Upgrades, 1=Skills, 2=Gear, 3=Drones, 4=Badges
     BackHandler(onBack = onBack)
 
     val pilot = progress.pilotLevelInfo
@@ -151,7 +156,13 @@ fun GarageScreen(
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp)
+                        .horizontalScroll(rememberScrollState()),
+                ) {
                     GarageTabChip(
                         label = stringResource(R.string.garage_tab_upgrades),
                         selected = activeTab == 0,
@@ -176,6 +187,13 @@ fun GarageScreen(
                         selected = activeTab == 3,
                         onClick = { activeTab = 3 },
                         tag = "garage_tab_skins",
+                    )
+                    GarageTabChip(
+                        label = stringResource(R.string.garage_tab_badges),
+                        selected = activeTab == 4,
+                        badgeText = if (progress.claimableAchievementsCount > 0) "${progress.claimableAchievementsCount}" else null,
+                        onClick = { activeTab = 4 },
+                        tag = "garage_tab_badges",
                     )
                 }
 
@@ -209,11 +227,15 @@ fun GarageScreen(
                     stats = stats,
                     onEquipGear = onEquipGear,
                 )
-                else -> SkinsContent(
+                3 -> SkinsContent(
                     ownedIds = progress.ownedSkinIds,
                     selectedId = progress.selectedSkinId,
                     coins = progress.coins,
                     onBuyOrEquip = onBuyOrEquipSkin,
+                )
+                else -> AchievementsContent(
+                    achievements = progress.achievements,
+                    onClaim = onClaimAchievement,
                 )
             }
         }
@@ -239,7 +261,7 @@ private fun GarageTabChip(
         cornerRadius = 14.dp,
         lipHeight = 4.dp,
         borderWidth = 2.5.dp,
-        contentPaddingHorizontal = 12.dp,
+        contentPaddingHorizontal = 9.dp,
         modifier = Modifier
             .height(48.dp)
             .testTag(tag),
@@ -919,68 +941,35 @@ private fun SkinCard(
         cornerRadius = 16.dp,
         lipHeight = 4.dp,
         modifier = Modifier
-            .height(166.dp)
+            .height(218.dp)
             .testTag("skin_card_${skin.id}"),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 11.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(66.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CreamHighlight)
+                    .border(2.dp, CreamShadow, RoundedCornerShape(12.dp)),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(skin.podColor)
-                            .border(2.5.dp, InkEspresso, CircleShape),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(11.dp)
-                                .clip(CircleShape)
-                                .background(skin.laserColor)
-                                .border(1.5.dp, InkEspresso, CircleShape)
-                                .align(Alignment.Center),
-                        )
-                    }
-                    Column {
-                        Text(
-                            skin.name,
-                            fontFamily = FredokaFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            color = InkEspresso,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            skin.tagline,
-                            fontFamily = FredokaFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.sp,
-                            color = InkEspressoSoft,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                DronePreviewCanvas(
+                    skin = skin,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 Box(
                     modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
                         .clip(CircleShape)
                         .background(tierColor)
                         .border(1.8.dp, InkEspresso, CircleShape)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
                 ) {
                     Text(
                         text = skin.tierLabel,
@@ -990,6 +979,27 @@ private fun SkinCard(
                         color = tierTextColor,
                     )
                 }
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    skin.name,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = InkEspresso,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    skin.tagline,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    color = InkEspressoSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -1089,3 +1099,169 @@ private fun DroneStatTag(
         )
     }
 }
+
+@Composable
+private fun AchievementsContent(
+    achievements: List<AchievementStatus>,
+    onClaim: (String) -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 8.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("achievements_grid"),
+    ) {
+        items(achievements, key = { it.def.id }) { status ->
+            AchievementBadgeCard(
+                status = status,
+                onClaim = { onClaim(status.def.id) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AchievementBadgeCard(
+    status: AchievementStatus,
+    onClaim: () -> Unit,
+) {
+    val def = status.def
+    val cardFill = when {
+        status.canClaim -> SunbeamGold.copy(alpha = 0.28f)
+        status.claimed -> SageGreen.copy(alpha = 0.20f)
+        else -> CreamPanel
+    }
+    val iconBg = when {
+        status.canClaim -> SunbeamGold
+        status.claimed -> SageGreen
+        else -> CreamShadow
+    }
+
+    CartoonPanel(
+        fillColor = cardFill,
+        shadowColor = if (status.canClaim) SunbeamGoldDeep else if (status.claimed) SageGreenDeep else CreamShadow,
+        cornerRadius = 15.dp,
+        lipHeight = 4.dp,
+        borderWidth = 2.4.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(iconBg)
+                    .border(2.2.dp, InkEspresso, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (status.claimed) Icons.Rounded.Check else Icons.Rounded.EmojiEvents,
+                    contentDescription = null,
+                    tint = InkEspresso,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = def.title,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    color = InkEspresso,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = def.description,
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    color = InkEspressoSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    CartoonProgressBar(
+                        fraction = status.fraction,
+                        fillColor = if (status.unlocked) SageGreen else SkyTeal,
+                        height = 8.dp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${status.current}/${def.target}",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = InkEspressoSoft,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(
+                        text = "+${def.rewardCoins}c",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = SunbeamGoldDeep,
+                    )
+                    Text(
+                        text = "+${def.rewardXp} XP",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = SkyTealDeep,
+                    )
+                }
+            }
+
+            when {
+                status.canClaim -> CartoonButton(
+                    onClick = onClaim,
+                    fillColor = SunbeamGold,
+                    shadowColor = SunbeamGoldDeep,
+                    cornerRadius = 11.dp,
+                    lipHeight = 3.dp,
+                    borderWidth = 2.2.dp,
+                    contentPaddingHorizontal = 10.dp,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("achievement_claim_${def.id}"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_claim),
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        color = InkEspresso,
+                    )
+                }
+                status.claimed -> Text(
+                    text = stringResource(R.string.badges_done),
+                    fontFamily = FredokaFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = SageGreenDeep,
+                )
+                else -> Icon(
+                    Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = InkEspressoSoft.copy(alpha = 0.6f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
