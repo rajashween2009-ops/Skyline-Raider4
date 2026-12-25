@@ -226,7 +226,8 @@ object RpgCatalog {
         val desiredRarity = when {
             isBoss && r > 0.45f -> GearRarity.EPIC
             isBoss -> GearRarity.RARE
-            world == WorldId.SNOWY_MOUNTAINS && r > 0.72f -> GearRarity.EPIC
+            world == WorldId.SPACE && r > 0.58f -> GearRarity.EPIC
+            (world == WorldId.SNOWY_MOUNTAINS || world == WorldId.ROADWAYS) && r > 0.72f -> GearRarity.EPIC
             world != WorldId.DESERT_CANYON && r > 0.50f -> GearRarity.RARE
             r > 0.84f -> GearRarity.RARE
             else -> GearRarity.COMMON
@@ -243,20 +244,26 @@ object RpgCatalog {
         val chapter = when (cfg.world) {
             WorldId.DESERT_CANYON -> "Ch. 1 · Sunbleached Outpost"
             WorldId.NEON_CITY -> "Ch. 2 · Midnight Overdrive"
-            WorldId.SNOWY_MOUNTAINS -> "Ch. 3 · Frostline Citadel"
+            WorldId.SNOWY_MOUNTAINS -> "Ch. 3 · Snow Land Citadel"
+            WorldId.ROADWAYS -> "Ch. 4 · Grand Sky Roadways"
+            WorldId.SPACE -> "Ch. 5 · Deep Space Frontier"
         }
         val brief = when {
             cfg.hasMiniBoss -> "Command alert: ${cfg.bossName} blocks the corridor. Break its volley and clear the sector!"
             cfg.isBreather -> "Supply run through calm skies. Grab bonus coins, XP, and salvage gear before the next push."
+            cfg.world == WorldId.SPACE && cfg.enableInterceptors -> "Alien saucers and raiders sweep past the craters. Dodge their beams and clear orbit!"
+            cfg.world == WorldId.SPACE -> "Navigate lunar craters, drifting UFOs, and monolith spires across the cosmic frontier."
+            cfg.world == WorldId.ROADWAYS -> "Fly low above bustling highways and iconic world wonders. Watch the traffic below!"
             cfg.enableInterceptors -> "Fast interceptors are overtaking from behind. Watch your flanks and bank sharply!"
-            cfg.enableTurrets -> "Canyon turrets have locked onto the flight path. Weave wide and clear their firing arcs."
+            cfg.enableTurrets -> "Ground turrets have locked onto the flight path. Weave wide and clear their firing arcs."
             cfg.enableMovingObstacles -> "Patrol barriers now slide across the lane. Drift early and use boost to punch through."
             cfg.worldLevelNumber == 1 -> "Launch out of base camp, master your chase rig, and intercept the first scout patrol."
             else -> "Enemy drones are circling ahead. Stay sharp, chain combos, and bring back fresh salvage."
         }
         val lootHint = when {
             cfg.hasMiniBoss -> "High chance: Rare / Epic Part"
-            cfg.world == WorldId.SNOWY_MOUNTAINS -> "Drops: Rare / Epic Parts"
+            cfg.world == WorldId.SPACE -> "Drops: Epic Space Parts"
+            cfg.world == WorldId.ROADWAYS || cfg.world == WorldId.SNOWY_MOUNTAINS -> "Drops: Rare / Epic Parts"
             cfg.world == WorldId.NEON_CITY -> "Drops: Common / Rare Parts"
             else -> "Drops: Starter Parts & XP"
         }

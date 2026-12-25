@@ -37,11 +37,13 @@ private class InMemoryProgressStorage : ProgressStorage {
 class SkylineRaiderTest {
 
     @Test
-    fun `catalog defines 30 levels across 3 worlds with breathers and bosses`() {
-        assertEquals(30, LevelCatalog.TOTAL_LEVELS)
+    fun `catalog defines 50 levels across 5 worlds with breathers and bosses`() {
+        assertEquals(50, LevelCatalog.TOTAL_LEVELS)
         assertEquals(10, LevelCatalog.levelsForWorld(WorldId.DESERT_CANYON).size)
         assertEquals(10, LevelCatalog.levelsForWorld(WorldId.NEON_CITY).size)
         assertEquals(10, LevelCatalog.levelsForWorld(WorldId.SNOWY_MOUNTAINS).size)
+        assertEquals(10, LevelCatalog.levelsForWorld(WorldId.ROADWAYS).size)
+        assertEquals(10, LevelCatalog.levelsForWorld(WorldId.SPACE).size)
 
         for (world in WorldId.entries) {
             val levels = LevelCatalog.levelsForWorld(world)
@@ -350,8 +352,8 @@ class SkylineRaiderTest {
         assertTrue("Damage should reflect Rail Lance + Overcharge skill", combined.boltDamage > baseUpgrades.boltDamage + 7)
         assertTrue("Fire interval should be faster with Rapid Bolts + Rail Lance", combined.fireIntervalScale < 0.85f)
 
-        // Every level 1..30 has a story briefing
-        for (lvl in 1..30) {
+        // Every level 1..50 has a story briefing
+        for (lvl in 1..50) {
             val brief = com.example.game.data.RpgCatalog.storyBriefingFor(lvl)
             assertEquals(lvl, brief.levelNumber)
             assertTrue(brief.chapterTitle.isNotBlank())
@@ -520,5 +522,42 @@ class SkylineRaiderTest {
             "Snow world enemy HP should exceed Desert Lv1",
             engineHigh.enemies.maxOf { it.maxHp } > engine.enemies.maxOf { it.maxHp },
         )
+    }
+
+    @Test
+    fun `monuments, 7 wonders, animals, people, roadways, and space subjects spawn properly`() {
+        val engine = GameEngine()
+
+        // Roadways world spawns cars/buses/trucks/trees/people AND iconic historical monuments
+        engine.startLevelConfig(LevelCatalog.getLevel(31))
+        val roadCritters = engine.critterPool.filter { it.active }.map { it.kind }.toSet()
+        assertTrue("Roadways should include cars", com.example.game.model.CritterKind.CAR in roadCritters)
+        assertTrue("Roadways should include people", com.example.game.model.CritterKind.PERSON in roadCritters)
+        assertTrue("Roadways should include trees", com.example.game.model.CritterKind.TREE in roadCritters)
+        val seenMonuments = mutableSetOf<Int>()
+        seenMonuments.addAll(engine.canyonProps.map { it.landmarkKind }.filter { it in 1..10 })
+        repeat(240) {
+            engine.step(0.03f)
+            seenMonuments.addAll(engine.canyonProps.map { it.landmarkKind }.filter { it in 1..10 })
+        }
+        assertTrue("Roadways should showcase multiple wonders/monuments", seenMonuments.size >= 5)
+
+        // Space world spawns craters, planets, UFOs, aliens, asteroids & space structures
+        engine.startLevelConfig(LevelCatalog.getLevel(41))
+        val spaceCritters = engine.critterPool.filter { it.active }.map { it.kind }.toSet()
+        assertTrue("Space should include craters", com.example.game.model.CritterKind.CRATER in spaceCritters)
+        assertTrue("Space should include planets", com.example.game.model.CritterKind.PLANET in spaceCritters)
+        assertTrue("Space should include UFOs", com.example.game.model.CritterKind.UFO in spaceCritters)
+        assertTrue("Space should include aliens", com.example.game.model.CritterKind.ALIEN in spaceCritters)
+        assertTrue("Space should spawn space structures", engine.canyonProps.any { it.landmarkKind in 11..14 })
+
+        // Snow Land spawns polar bears, grizzly bears, seals, penguins, and glaciers
+        engine.startLevelConfig(LevelCatalog.getLevel(21))
+        val snowCritters = engine.critterPool.filter { it.active }.map { it.kind }.toSet()
+        assertTrue("Snow Land should include penguins", com.example.game.model.CritterKind.PENGUIN in snowCritters)
+        assertTrue("Snow Land should include polar bears", com.example.game.model.CritterKind.POLAR_BEAR in snowCritters)
+        assertTrue("Snow Land should include grizzly bears", com.example.game.model.CritterKind.GRIZZLY_BEAR in snowCritters)
+        assertTrue("Snow Land should include seals", com.example.game.model.CritterKind.SEAL in snowCritters)
+        assertTrue("Snow Land should include glaciers", com.example.game.model.CritterKind.GLACIER in snowCritters)
     }
 }

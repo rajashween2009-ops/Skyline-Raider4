@@ -272,7 +272,52 @@ data class CanyonProp(
     var rooftopDetail: Int = 0, // 0=none, 1=ac_units, 2=antenna, 3=water_tank, 4=solar, 5=helipad, 6=billboard, 7=dish, 8=stacks
     var roofSlope: Float = 0f,  // Extra height or taper for roof geometry
     var hitCooldown: Float = 0f,
+    var landmarkKind: Int = 0,  // 0=normal building, 1..10=Wonders & Monuments, 11..14=Space structures
 )
+
+enum class CritterKind {
+    // Ground people & wildlife
+    CAMEL,
+    BIRD,
+    PERSON,
+    PENGUIN,
+    POLAR_BEAR,
+    GRIZZLY_BEAR,
+    SEAL,
+    GLACIER,
+    SKIER,
+    DEER,
+    // Roadway life
+    CAR,
+    BUS,
+    TRUCK,
+    TREE,
+    LAMP,
+    // Space phenomena & aliens
+    CRATER,
+    UFO,
+    ALIEN,
+    PLANET,
+    ASTEROID,
+}
+
+/**
+ * Pooled animated background subject (animals, people, traffic, trees, UFOs, aliens, craters, planets).
+ * Reused in-place with zero allocations per frame.
+ */
+class WorldCritter {
+    var active: Boolean = false
+    var kind: CritterKind = CritterKind.PERSON
+    var x: Float = 0f
+    var y: Float = -4.2f
+    var z: Float = 0f
+    var speedZ: Float = 0f     // Relative speed along road/ground
+    var driftX: Float = 0f     // Gentle lateral sway/walk
+    var scale: Float = 1f
+    var phase: Float = 0f
+    var colorIndex: Int = 0
+    var side: Int = 1
+}
 
 data class StarGoalResult(
     val completed: Boolean = false,

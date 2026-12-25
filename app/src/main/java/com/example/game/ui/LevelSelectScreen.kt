@@ -6,7 +6,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -174,6 +176,7 @@ fun LevelSelectScreen(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
                     CartoonIconButton(
                         onClick = onBackToMenu,
@@ -189,7 +192,10 @@ fun LevelSelectScreen(
                         )
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
                         for (w in WorldId.entries) {
                             val unlocked = w in progress.unlockedWorlds
                             val isSelected = w == selectedWorld
@@ -197,12 +203,17 @@ fun LevelSelectScreen(
                                 WorldId.DESERT_CANYON -> TangerinePop
                                 WorldId.NEON_CITY -> SkyTeal
                                 WorldId.SNOWY_MOUNTAINS -> SageGreen
+                                WorldId.ROADWAYS -> SunbeamGold
+                                WorldId.SPACE -> BerryCoral
                             }
                             val accentDeep = when (w) {
                                 WorldId.DESERT_CANYON -> TangerineDeep
                                 WorldId.NEON_CITY -> SkyTealDeep
                                 WorldId.SNOWY_MOUNTAINS -> SageGreenDeep
+                                WorldId.ROADWAYS -> SunbeamGoldDeep
+                                WorldId.SPACE -> BerryCoralDeep
                             }
+                            val activeTextCol = if (w == WorldId.ROADWAYS) InkEspresso else CreamHighlight
                             CartoonButton(
                                 onClick = { onSelectWorld(w) },
                                 fillColor = if (isSelected) accent else CreamPanel,
@@ -210,7 +221,7 @@ fun LevelSelectScreen(
                                 cornerRadius = 14.dp,
                                 lipHeight = 4.dp,
                                 borderWidth = 2.5.dp,
-                                contentPaddingHorizontal = 10.dp,
+                                contentPaddingHorizontal = 9.dp,
                                 modifier = Modifier
                                     .height(48.dp)
                                     .testTag("world_tab_${w.name.lowercase()}"),
@@ -219,8 +230,8 @@ fun LevelSelectScreen(
                                     Icon(
                                         Icons.Rounded.Lock,
                                         null,
-                                        tint = if (isSelected) CreamHighlight else InkEspressoSoft,
-                                        modifier = Modifier.size(14.dp),
+                                        tint = if (isSelected) activeTextCol else InkEspressoSoft,
+                                        modifier = Modifier.size(13.dp),
                                     )
                                     Spacer(Modifier.width(3.dp))
                                 }
@@ -229,7 +240,7 @@ fun LevelSelectScreen(
                                     fontFamily = FredokaFontFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
-                                    color = if (isSelected) CreamHighlight else InkEspresso,
+                                    color = if (isSelected) activeTextCol else InkEspresso,
                                 )
                             }
                         }

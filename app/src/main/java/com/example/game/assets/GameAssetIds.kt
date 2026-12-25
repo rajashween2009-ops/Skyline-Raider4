@@ -15,7 +15,9 @@ enum class WorldId(
 ) {
     DESERT_CANYON(0, "DESERT CANYON", "DESERT", 0, 1, 10),
     NEON_CITY(1, "NEON CITY", "NEON", 12, 11, 20),
-    SNOWY_MOUNTAINS(2, "SNOWY MOUNTAINS", "ALPINE", 28, 21, 30),
+    SNOWY_MOUNTAINS(2, "SNOW LAND", "SNOW", 28, 21, 30),
+    ROADWAYS(3, "SKY ROADWAYS", "ROADS", 44, 31, 40),
+    SPACE(4, "DEEP SPACE", "SPACE", 60, 41, 50),
 }
 
 /**
@@ -26,6 +28,8 @@ object GameAssetIds {
     @DrawableRes val desertCanyonHorizon: Int = R.drawable.img_bg_desert_canyon_horizon
     @DrawableRes val neonCityHorizon: Int = R.drawable.img_bg_neon_city_horizon
     @DrawableRes val snowyMountainsHorizon: Int = R.drawable.img_bg_snowy_mountains_horizon
+    @DrawableRes val roadwaysHorizon: Int = R.drawable.img_bg_roadways_horizon_1798215214177
+    @DrawableRes val spaceHorizon: Int = R.drawable.img_bg_space_horizon_1798215219441
 
     @RawRes val sfxLaserShot: Int = R.raw.sfx_laser_shot
     @RawRes val sfxEnemyHit: Int = R.raw.sfx_enemy_hit
@@ -41,6 +45,8 @@ object GameAssetIds {
         WorldId.DESERT_CANYON -> desertCanyonHorizon
         WorldId.NEON_CITY -> neonCityHorizon
         WorldId.SNOWY_MOUNTAINS -> snowyMountainsHorizon
+        WorldId.ROADWAYS -> roadwaysHorizon
+        WorldId.SPACE -> spaceHorizon
     }
 }
 
@@ -173,10 +179,66 @@ object DesertCanyonPalette {
         ambientParticleColor = Color(0xFFFFFFFF),
     )
 
+    val ROADWAYS = WorldPalette(
+        skyTop = Color(0xFF287C94),
+        skyMid = Color(0xFF7CB4A6),
+        skyHorizon = Color(0xFFFFCA85),
+        fogColor = Color(0xFFF6C68E),
+        sunGlowCore = Color(0xFFFFF4CC),
+        sunGlowOuter = Color(0x00FFAA55),
+        mesaMid = Color(0xFF5D8F59),
+        groundFar = Color(0xFF57606B),
+        groundNear = Color(0xFF363C45),
+        groundBandAlt = Color(0xFF454D59),
+        trackLane = Color(0xD9FFD45C),
+        propSunlit = Color(0xFF83B36C),
+        propMid = Color(0xFF528047),
+        propShadow = Color(0xFF324F2E),
+        propRim = Color(0xFFFFE082),
+        obstacleBody = Color(0xFFE06D3E),
+        obstacleAccent = Color(0xFFFFD166),
+        obstacleWarning = Color(0xFFFF4D4A),
+        bossHull = Color(0xFF262A34),
+        bossArmor = Color(0xFFCE4E3C),
+        bossTrim = Color(0xFFFFD166),
+        bossCore = Color(0xFF59E3FF),
+        accentColor = Color(0xFFFFC845),
+        ambientParticleColor = Color(0xFFFFF2CC),
+    )
+
+    val SPACE = WorldPalette(
+        skyTop = Color(0xFF0A0B24),
+        skyMid = Color(0xFF1F1648),
+        skyHorizon = Color(0xFF432A7A),
+        fogColor = Color(0xFF251D57),
+        sunGlowCore = Color(0xFF7CE8FF),
+        sunGlowOuter = Color(0x006A4DFF),
+        mesaMid = Color(0xFF2C2552),
+        groundFar = Color(0xFF4B476B),
+        groundNear = Color(0xFF24213B),
+        groundBandAlt = Color(0xFF343052),
+        trackLane = Color(0x448BEFFF),
+        propSunlit = Color(0xFF8280A8),
+        propMid = Color(0xFF514F75),
+        propShadow = Color(0xFF25233E),
+        propRim = Color(0xFF8AF5FF),
+        obstacleBody = Color(0xFF4E486B),
+        obstacleAccent = Color(0xFF69F0A6),
+        obstacleWarning = Color(0xFFFF5E8E),
+        bossHull = Color(0xFF1B1933),
+        bossArmor = Color(0xFF4A3B7A),
+        bossTrim = Color(0xFF69F0A6),
+        bossCore = Color(0xFF8AF5FF),
+        accentColor = Color(0xFF69F0A6),
+        ambientParticleColor = Color(0xFFFFFFFF),
+    )
+
     fun paletteFor(world: WorldId): WorldPalette = when (world) {
         WorldId.DESERT_CANYON -> DESERT
         WorldId.NEON_CITY -> NEON_CITY
         WorldId.SNOWY_MOUNTAINS -> SNOWY_MOUNTAINS
+        WorldId.ROADWAYS -> ROADWAYS
+        WorldId.SPACE -> SPACE
     }
 }
 

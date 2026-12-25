@@ -37,6 +37,7 @@ import com.example.game.assets.WorldId
 import com.example.game.assets.WorldPalette
 import com.example.game.engine.GameEngine
 import com.example.game.model.CanyonProp
+import com.example.game.model.CritterKind
 import com.example.game.model.EnemyKind
 import com.example.game.model.EnemyUnit
 import com.example.game.model.MovingObstacle
@@ -44,6 +45,7 @@ import com.example.game.model.Particle
 import com.example.game.model.ParticleKind
 import com.example.game.model.Projectile
 import com.example.game.model.ScorePopup
+import com.example.game.model.WorldCritter
 import com.example.ui.theme.BerryCoral
 import com.example.ui.theme.CreamHighlight
 import com.example.ui.theme.InkEspresso
@@ -73,11 +75,14 @@ fun GameCanvas(
     val desertBackdrop = remember(context) { ImageBitmap.imageResource(context.resources, GameAssetIds.desertCanyonHorizon) }
     val neonBackdrop = remember(context) { ImageBitmap.imageResource(context.resources, GameAssetIds.neonCityHorizon) }
     val snowyBackdrop = remember(context) { ImageBitmap.imageResource(context.resources, GameAssetIds.snowyMountainsHorizon) }
+    val roadwaysBackdrop = remember(context) { ImageBitmap.imageResource(context.resources, GameAssetIds.roadwaysHorizon) }
+    val spaceBackdrop = remember(context) { ImageBitmap.imageResource(context.resources, GameAssetIds.spaceHorizon) }
 
     val reusablePath = remember { Path() }
     val reusableAccentPath = remember { Path() }
     val reusableRoofPath = remember { Path() }
     val propSortBuffer = remember { ArrayList<CanyonProp>(52) }
+    val critterSortBuffer = remember { ArrayList<WorldCritter>(32) }
     val enemySortBuffer = remember { ArrayList<EnemyUnit>(24) }
     val obstacleSortBuffer = remember { ArrayList<MovingObstacle>(16) }
 
@@ -115,6 +120,8 @@ fun GameCanvas(
             WorldId.DESERT_CANYON -> desertBackdrop
             WorldId.NEON_CITY -> neonBackdrop
             WorldId.SNOWY_MOUNTAINS -> snowyBackdrop
+            WorldId.ROADWAYS -> roadwaysBackdrop
+            WorldId.SPACE -> spaceBackdrop
         }
 
         val w = size.width
@@ -127,14 +134,40 @@ fun GameCanvas(
         drawContext.canvas.save()
         drawContext.canvas.translate(engine.shakeOffsetX, engine.shakeOffsetY)
         rotate(degrees = bankDeg, pivot = Offset(centerX, horizonY)) {
-            if (isCartoon) {
-                drawDesertCartoonSky(w, h, horizonY, engine.player.camX, timeSec)
-                drawDesertCartoonMesas(reusablePath, w, h, horizonY, engine.player.camX)
-                drawDesertCartoonFloor(w, h, centerX, horizonY, focal, engine.player.camX, engine.player.camY, engine.worldScrollDistance)
-            } else {
-                drawSkyAndHorizon(backdrop, palette, w, h, horizonY, engine.player.camX)
-                drawParallaxRidge(reusablePath, palette, world, w, horizonY, engine.player.camX)
-                drawWorldFloor(palette, world, w, h, centerX, horizonY, focal, engine.player.camX, engine.player.camY, engine.worldScrollDistance)
+            when (world) {
+                WorldId.DESERT_CANYON -> {
+                    drawDesertCartoonSky(w, h, horizonY, engine.player.camX, timeSec)
+                    drawDesertCartoonMesas(reusablePath, w, h, horizonY, engine.player.camX)
+                    drawDesertCartoonFloor(w, h, centerX, horizonY, focal, engine.player.camX, engine.player.camY, engine.worldScrollDistance)
+                }
+                WorldId.ROADWAYS -> {
+                    drawSkyAndHorizon(backdrop, palette, w, h, horizonY, engine.player.camX)
+                    drawRoadwaysFloor(palette, reusablePath, w, h, centerX, horizonY, focal, engine.player.camX, engine.player.camY, engine.worldScrollDistance)
+                }
+                WorldId.SPACE -> {
+                    drawSkyAndHorizon(backdrop, palette, w, h, horizonY, engine.player.camX)
+                    drawSpaceStarsOverlay(w, h, horizonY, engine.player.camX, timeSec)
+                    drawSpaceFloor(palette, w, h, centerX, horizonY, focal, engine.player.camX, engine.player.camY, engine.worldScrollDistance)
+                }
+                else -> {
+                    drawSkyAndHorizon(backdrop, palette, w, h, horizonY, engine.player.camX)
+                    drawParallaxRidge(reusablePath, palette, world, w, horizonY, engine.player.camX)
+                    drawWorldFloor(palette, world, w, h, centerX, horizonY, focal, engine.player.camX, engine.player.camY, engine.worldScrollDistance)
+                }
+            }
+
+            // Sort critters once: deep-background planets & ground craters draw before buildings
+            critterSortBuffer.clear()
+            for (i in engine.critterPool.indices) {
+                val c = engine.critterPool[i]
+                if (c.active) critterSortBuffer.add(c)
+            }
+            sortCrittersFarToNear(critterSortBuffer)
+            for (i in 0 until critterSortBuffer.size) {
+                val c = critterSortBuffer[i]
+                if (c.kind == CritterKind.PLANET || c.kind == CritterKind.CRATER || c.kind == CritterKind.GLACIER) {
+                    drawWorldCritter(c, palette, world, isCartoon, reusablePath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
+                }
             }
 
             val lighting = lightingForWorld(world, isCartoon)
@@ -158,23 +191,49 @@ fun GameCanvas(
                     path = reusableRoofPath,
                 )
             }
-            // Second pass: 3D perspective buildings with AO creases & glass reflections (far to near)
+            // Second pass: 3D perspective buildings, 7 Wonders & historical monuments (far to near)
             for (i in 0 until propSortBuffer.size) {
-                drawBuilding3D(
-                    prop = propSortBuffer[i],
-                    palette = palette,
-                    world = world,
-                    isCartoon = isCartoon,
-                    frontPath = reusablePath,
-                    sidePath = reusableAccentPath,
-                    roofPath = reusableRoofPath,
-                    centerX = centerX,
-                    horizonY = horizonY,
-                    focal = focal,
-                    camX = engine.player.camX,
-                    camY = engine.player.camY,
-                    timeSec = timeSec,
-                )
+                val prop = propSortBuffer[i]
+                if (prop.landmarkKind > 0) {
+                    drawMonumentOrSpaceStructure(
+                        prop = prop,
+                        palette = palette,
+                        world = world,
+                        isCartoon = isCartoon,
+                        path = reusablePath,
+                        accentPath = reusableAccentPath,
+                        centerX = centerX,
+                        horizonY = horizonY,
+                        focal = focal,
+                        camX = engine.player.camX,
+                        camY = engine.player.camY,
+                        timeSec = timeSec,
+                    )
+                } else {
+                    drawBuilding3D(
+                        prop = prop,
+                        palette = palette,
+                        world = world,
+                        isCartoon = isCartoon,
+                        frontPath = reusablePath,
+                        sidePath = reusableAccentPath,
+                        roofPath = reusableRoofPath,
+                        centerX = centerX,
+                        horizonY = horizonY,
+                        focal = focal,
+                        camX = engine.player.camX,
+                        camY = engine.player.camY,
+                        timeSec = timeSec,
+                    )
+                }
+            }
+
+            // Animated background life: animals, people, cars/buses/trucks, trees, lamps, UFOs, aliens, asteroids
+            for (i in 0 until critterSortBuffer.size) {
+                val c = critterSortBuffer[i]
+                if (c.kind != CritterKind.PLANET && c.kind != CritterKind.CRATER && c.kind != CritterKind.GLACIER) {
+                    drawWorldCritter(c, palette, world, isCartoon, reusablePath, centerX, horizonY, focal, engine.player.camX, engine.player.camY, timeSec)
+                }
             }
 
             // Atmospheric horizon fog band softens far building fade-in
@@ -297,6 +356,14 @@ fun GameCanvas(
 }
 
 private fun sortPropsFarToNear(list: ArrayList<CanyonProp>) {
+    for (i in 1 until list.size) {
+        val key = list[i]; var j = i - 1
+        while (j >= 0 && list[j].z < key.z) { list[j + 1] = list[j]; j-- }
+        list[j + 1] = key
+    }
+}
+
+private fun sortCrittersFarToNear(list: ArrayList<WorldCritter>) {
     for (i in 1 until list.size) {
         val key = list[i]; var j = i - 1
         while (j >= 0 && list[j].z < key.z) { list[j + 1] = list[j]; j-- }
@@ -529,6 +596,12 @@ private fun DrawScope.drawWorldProp(
                     path.lineTo(fxOuter, fyBase)
                 }
             }
+        }
+        WorldId.ROADWAYS, WorldId.SPACE -> {
+            path.moveTo(fxInner, fyBase)
+            path.lineTo(fxInner, fyTop)
+            path.lineTo(fxOuter, fyTop)
+            path.lineTo(fxOuter, fyBase)
         }
     }
     path.close()

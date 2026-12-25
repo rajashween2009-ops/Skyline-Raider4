@@ -1,5 +1,6 @@
 package com.example.game.engine
 
+import com.example.game.assets.WorldId
 import com.example.game.data.DroneUpgrades
 import com.example.game.data.EffectiveDroneStats
 import com.example.game.data.LevelCatalog
@@ -7,7 +8,9 @@ import com.example.game.data.LevelConfig
 import com.example.game.data.RpgCatalog
 import com.example.game.model.AudioCue
 import com.example.game.model.CanyonProp
+import com.example.game.model.CritterKind
 import com.example.game.model.DroneTrailSample
+import com.example.game.model.WorldCritter
 import com.example.game.model.EnemyFlightState
 import com.example.game.model.EnemyKind
 import com.example.game.model.EnemyUnit
@@ -74,6 +77,7 @@ class GameEngine(
     val popupPool: Array<ScorePopup> = Array(MAX_POPUPS) { ScorePopup() }
     val flyingCoinPool: Array<FlyingCoin> = Array(MAX_FLYING_COINS) { FlyingCoin() }
     val trailSamples: Array<DroneTrailSample> = Array(MAX_TRAIL_SAMPLES) { DroneTrailSample() }
+    val critterPool: Array<WorldCritter> = Array(MAX_CRITTERS) { WorldCritter() }
 
     private var projectileCursor = 0
     private var particleCursor = 0
@@ -85,6 +89,8 @@ class GameEngine(
     private var lastPropVariantRight = -1
     private var lastPropColorLeft = -1
     private var lastPropColorRight = -1
+    private var landmarkCounterLeft = 0
+    private var landmarkCounterRight = 0
 
     var coinCounterPulse: Float = 0f
         private set
@@ -295,6 +301,7 @@ class GameEngine(
         nextEntityId = 1
 
         seedInitialCanyonProps()
+        seedInitialCritters()
         if (!levelConfig.isTutorial) {
             spawnWave()
         }
@@ -346,6 +353,7 @@ class GameEngine(
         val currentSpeed = activeSpeed
         worldScrollDistance += currentSpeed * dt
         updateCanyonProps(dt, currentSpeed)
+        updateCritters(dt, currentSpeed)
         updateParticles(dt, currentSpeed)
         updatePopups(dt)
         updateFlyingCoins(dt)
@@ -1331,6 +1339,8 @@ class GameEngine(
         lastPropVariantRight = -1
         lastPropColorLeft = -1
         lastPropColorRight = -1
+        landmarkCounterLeft = 0
+        landmarkCounterRight = 1
         var zLeft = 10f
         var zRight = 14.5f
         for (i in 0 until PROPS_PER_SIDE) {
@@ -1430,6 +1440,189 @@ class GameEngine(
             else -> 0f
         }
         prop.hitCooldown = 0f
+
+        // Assign 7 Wonders / Historical Monuments periodically, or Space structures in DEEP SPACE
+        val counter = if (side < 0) ++landmarkCounterLeft else ++landmarkCounterRight
+        val world = levelConfig.world
+        prop.landmarkKind = when {
+            world == WorldId.SPACE && counter % 2 == 0 -> 11 + rng.nextInt(4) // 11..14: Bio-Dome, Monolith, Ringed Station, Lunar Butte
+            world != WorldId.SPACE && counter % 4 == 0 -> pickMonumentForWorld(world)
+            else -> 0
+        }
+        if (prop.landmarkKind in 1..10) {
+            // Keep iconic landmarks safely framed off-corridor & generous in height/width
+            prop.width = max(prop.width, 7.6f)
+            prop.height = max(prop.height, 12.5f)
+            prop.x = side * (12.2f + rng.nextFloat() * 3.0f + prop.width * 0.5f)
+        }
+    }
+
+    private fun pickMonumentForWorld(world: WorldId): Int {
+        // 1=Giza Pyramid, 2=Great Wall, 3=Taj Mahal, 4=Colosseum, 5=Petra,
+        // 6=Chichen Itza, 7=Machu Picchu, 8=Christ Redeemer, 9=Eiffel Tower, 10=Parthenon
+        val pool = when (world) {
+            WorldId.DESERT_CANYON -> intArrayOf(1, 5, 4, 6, 10)
+            WorldId.NEON_CITY -> intArrayOf(9, 4, 3, 8, 2)
+            WorldId.SNOWY_MOUNTAINS -> intArrayOf(7, 2, 3, 9, 10)
+            WorldId.ROADWAYS -> intArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+            WorldId.SPACE -> intArrayOf(11, 12, 13, 14)
+        }
+        return pool[rng.nextInt(pool.size)]
+    }
+
+    private fun seedInitialCritters() {
+        for (i in critterPool.indices) {
+            val c = critterPool[i]
+            val z = 12f + (i.toFloat() / critterPool.size) * (PROP_FAR_SPAWN_Z - 14f)
+            configureCritter(c, z, i)
+        }
+    }
+
+    private fun configureCritter(c: WorldCritter, z: Float, slotIndex: Int) {
+        val world = levelConfig.world
+        val side = if (slotIndex % 2 == 0) -1 else 1
+        val kind = when (world) {
+            WorldId.DESERT_CANYON -> when (slotIndex % 5) {
+                0 -> CritterKind.CAMEL
+                1 -> CritterKind.BIRD
+                2 -> CritterKind.PERSON
+                3 -> CritterKind.CAMEL
+                else -> CritterKind.BIRD
+            }
+            WorldId.NEON_CITY -> when (slotIndex % 4) {
+                0 -> CritterKind.CAR
+                1 -> CritterKind.PERSON
+                2 -> CritterKind.LAMP
+                else -> CritterKind.CAR
+            }
+            WorldId.SNOWY_MOUNTAINS -> when (slotIndex % 7) {
+                0 -> CritterKind.PENGUIN
+                1 -> CritterKind.POLAR_BEAR
+                2 -> CritterKind.SEAL
+                3 -> CritterKind.GLACIER
+                4 -> CritterKind.GRIZZLY_BEAR
+                5 -> CritterKind.PENGUIN
+                else -> CritterKind.GLACIER
+            }
+            WorldId.ROADWAYS -> when (slotIndex % 7) {
+                0 -> CritterKind.CAR
+                1 -> CritterKind.BUS
+                2 -> CritterKind.TRUCK
+                3 -> CritterKind.TREE
+                4 -> CritterKind.LAMP
+                5 -> CritterKind.PERSON
+                else -> CritterKind.CAR
+            }
+            WorldId.SPACE -> when (slotIndex % 6) {
+                0 -> CritterKind.CRATER
+                1 -> CritterKind.UFO
+                2 -> CritterKind.ALIEN
+                3 -> CritterKind.PLANET
+                4 -> CritterKind.ASTEROID
+                else -> CritterKind.CRATER
+            }
+        }
+        c.active = true
+        c.kind = kind
+        c.side = side
+        c.z = z
+        c.phase = rng.nextFloat() * 6.283f
+        c.colorIndex = rng.nextInt(6)
+        c.speedZ = when (kind) {
+            CritterKind.CAR, CritterKind.BUS, CritterKind.TRUCK -> if (side > 0) -18f else 22f
+            CritterKind.UFO -> -6f + rng.nextFloat() * 12f
+            CritterKind.BIRD -> -5f
+            else -> 0f
+        }
+        c.driftX = when (kind) {
+            CritterKind.BIRD, CritterKind.UFO, CritterKind.SKIER -> side * (0.4f + rng.nextFloat() * 0.8f)
+            CritterKind.CAMEL, CritterKind.DEER, CritterKind.PENGUIN, CritterKind.POLAR_BEAR, CritterKind.GRIZZLY_BEAR -> side * 0.2f
+            else -> 0f
+        }
+        when (kind) {
+            CritterKind.CAR, CritterKind.BUS, CritterKind.TRUCK -> {
+                val laneX = if (side < 0) -7.4f else 7.4f
+                c.x = if (world == WorldId.ROADWAYS) laneX + (rng.nextFloat() - 0.5f) * 2.2f else side * 8.6f
+                c.y = -4.05f
+                c.scale = if (kind == CritterKind.CAR) 1.05f else 1.25f
+            }
+            CritterKind.TREE -> {
+                c.x = side * (11.6f + rng.nextFloat() * 4.5f)
+                c.y = -4.2f
+                c.scale = 1.25f + rng.nextFloat() * 0.65f
+            }
+            CritterKind.LAMP -> {
+                c.x = side * 10.6f
+                c.y = -4.2f
+                c.scale = 1.15f
+            }
+            CritterKind.CRATER -> {
+                c.x = (rng.nextFloat() - 0.5f) * 24f
+                c.y = -4.18f
+                c.scale = 0.85f + rng.nextFloat() * 1.15f
+            }
+            CritterKind.PLANET -> {
+                c.x = side * (18f + rng.nextFloat() * 18f)
+                c.y = 8f + rng.nextFloat() * 11f
+                c.scale = 1.4f + rng.nextFloat() * 1.6f
+            }
+            CritterKind.ASTEROID -> {
+                c.x = side * (12f + rng.nextFloat() * 10f)
+                c.y = 2.5f + rng.nextFloat() * 7.5f
+                c.scale = 0.85f + rng.nextFloat() * 0.9f
+            }
+            CritterKind.UFO -> {
+                c.x = side * (8.5f + rng.nextFloat() * 8.5f)
+                c.y = 3.2f + rng.nextFloat() * 4.8f
+                c.scale = 1.1f + rng.nextFloat() * 0.45f
+            }
+            CritterKind.BIRD -> {
+                c.x = side * (4f + rng.nextFloat() * 12f)
+                c.y = 4.5f + rng.nextFloat() * 5.0f
+                c.scale = 0.85f + rng.nextFloat() * 0.4f
+            }
+            CritterKind.GLACIER -> {
+                c.x = side * (12.8f + rng.nextFloat() * 8.2f)
+                c.y = -4.2f
+                c.scale = 1.05f + rng.nextFloat() * 0.65f
+            }
+            CritterKind.SEAL -> {
+                c.x = side * (8.4f + rng.nextFloat() * 4.0f)
+                c.y = -4.2f
+                c.scale = 1.0f + rng.nextFloat() * 0.3f
+            }
+            CritterKind.POLAR_BEAR, CritterKind.GRIZZLY_BEAR -> {
+                c.x = side * (9.0f + rng.nextFloat() * 4.5f)
+                c.y = -4.2f
+                c.scale = 1.05f + rng.nextFloat() * 0.32f
+            }
+            CritterKind.ALIEN -> {
+                c.x = side * (8.8f + rng.nextFloat() * 4.2f)
+                c.y = -4.2f
+                c.scale = 1.1f + rng.nextFloat() * 0.35f
+            }
+            else -> {
+                c.x = side * (8.6f + rng.nextFloat() * 4.4f)
+                c.y = -4.2f
+                c.scale = 0.95f + rng.nextFloat() * 0.35f
+            }
+        }
+    }
+
+    private fun updateCritters(dt: Float, currentSpeed: Float) {
+        for (i in critterPool.indices) {
+            val c = critterPool[i]
+            if (!c.active) continue
+            c.z -= (currentSpeed + c.speedZ) * dt
+            if (c.kind == CritterKind.BIRD || c.kind == CritterKind.UFO) {
+                c.x += sin(elapsedSeconds * 0.9f + c.phase) * c.driftX * dt * 2.2f
+            } else if (c.driftX != 0f) {
+                c.x += sin(elapsedSeconds * 0.5f + c.phase) * c.driftX * dt
+            }
+            if (c.z < 1.2f || c.z > PROP_FAR_SPAWN_Z + 18f) {
+                configureCritter(c, PROP_FAR_SPAWN_Z - rng.nextFloat() * 10f, i)
+            }
+        }
     }
 
     private fun updateCanyonProps(dt: Float, currentSpeed: Float) {
@@ -1552,6 +1745,7 @@ class GameEngine(
         const val MAX_POPUPS = 16
         const val MAX_FLYING_COINS = 28
         const val MAX_TRAIL_SAMPLES = 22
+        const val MAX_CRITTERS = 28
         const val AIM_CONVERGE_Z = 28f
         const val PROPS_PER_SIDE = 22
         const val PROP_FAR_SPAWN_Z = 156f

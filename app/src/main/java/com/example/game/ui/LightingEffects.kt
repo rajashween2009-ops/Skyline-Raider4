@@ -60,6 +60,22 @@ internal fun lightingForWorld(world: WorldId, isCartoon: Boolean): WorldLighting
         reflectionStrength = 0.42f,
         specularTint = Color(0xFFEAF6FF),
     )
+    world == WorldId.ROADWAYS -> WorldLighting(
+        shadowCastXPerM = 0.50f,
+        shadowCastZPerM = 0.15f,
+        shadowColor = Color(0xFF21242E).copy(alpha = 0.32f),
+        aoColor = Color(0xFF1B1F27).copy(alpha = 0.40f),
+        reflectionStrength = 0.32f,
+        specularTint = Color(0xFFFFF0C8),
+    )
+    world == WorldId.SPACE -> WorldLighting(
+        shadowCastXPerM = -0.62f,
+        shadowCastZPerM = 0.24f,
+        shadowColor = Color(0xFF07051A).copy(alpha = 0.52f),
+        aoColor = Color(0xFF050414).copy(alpha = 0.58f),
+        reflectionStrength = 0.46f,
+        specularTint = Color(0xFF8AF5FF),
+    )
     else -> WorldLighting(
         shadowCastXPerM = 0.52f,
         shadowCastZPerM = 0.16f,
@@ -169,6 +185,8 @@ internal fun DrawScope.drawBuildingRayShadowAndAO(
         val reflColor = when (world) {
             WorldId.NEON_CITY -> if (prop.windowSeed % 2 == 0) Color(0xFF39F2FF) else Color(0xFFFF46C6)
             WorldId.SNOWY_MOUNTAINS -> Color(0xFFD8F2FF)
+            WorldId.SPACE -> if (prop.windowSeed % 2 == 0) Color(0xFF69F0A6) else Color(0xFF8AF5FF)
+            WorldId.ROADWAYS -> Color(0xFFFFE6A8)
             else -> SunbeamGold
         }
         val refW = abs(centerX + ((outerX - camX) / z) * focal - fxIn).coerceIn(8f, 180f)

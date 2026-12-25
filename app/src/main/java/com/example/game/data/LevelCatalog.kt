@@ -58,6 +58,8 @@ object LevelCatalog {
                 wl == 8 && world == WorldId.DESERT_CANYON -> "INTERCEPT"
                 wl == 3 && world == WorldId.NEON_CITY -> "GATES"
                 wl == 3 && world == WorldId.SNOWY_MOUNTAINS -> "GLACIERS"
+                wl == 3 && world == WorldId.ROADWAYS -> "TRAFFIC"
+                wl == 3 && world == WorldId.SPACE -> "ASTEROIDS"
                 wl >= 8 -> "ASSAULT"
                 wl >= 6 -> "TURRETS"
                 wl >= 3 -> "HAZARDS"
@@ -142,13 +144,41 @@ object LevelCatalog {
         baseBossHp = 2200,
     )
 
-    val ALL_LEVELS: List<LevelConfig> = DESERT_LEVELS + NEON_LEVELS + SNOWY_LEVELS
+    val ROADWAYS_LEVELS: List<LevelConfig> = buildWorldLevels(
+        world = WorldId.ROADWAYS,
+        titles = listOf(
+            "Coastal Highway", "Overpass Dash", "Expressway Run", "Bridge Crossing", "Sunset Cruise",
+            "Tollbooth Siege", "Metro Interchange", "Skyway Sprint", "Grand Tour", "Highway Colossus",
+        ),
+        bossName = "HIGHWAY COLOSSUS",
+        baseSpeed = 50f,
+        baseTargetScore = 4800,
+        baseFireScale = 0.62f,
+        baseBossHp = 2600,
+    )
+
+    val SPACE_LEVELS: List<LevelConfig> = buildWorldLevels(
+        world = WorldId.SPACE,
+        titles = listOf(
+            "Lunar Approach", "Crater Rim", "Asteroid Belt", "Ringed Horizon", "Starlight Drift",
+            "Saucer Squadron", "Alien Outpost", "Nebula Breach", "Deep Orbit", "Orbital Overlord",
+        ),
+        bossName = "ORBITAL OVERLORD",
+        baseSpeed = 54f,
+        baseTargetScore = 6000,
+        baseFireScale = 0.56f,
+        baseBossHp = 3100,
+    )
+
+    val ALL_LEVELS: List<LevelConfig> = DESERT_LEVELS + NEON_LEVELS + SNOWY_LEVELS + ROADWAYS_LEVELS + SPACE_LEVELS
     val TOTAL_LEVELS: Int = ALL_LEVELS.size
 
     fun levelsForWorld(world: WorldId): List<LevelConfig> = when (world) {
         WorldId.DESERT_CANYON -> DESERT_LEVELS
         WorldId.NEON_CITY -> NEON_LEVELS
         WorldId.SNOWY_MOUNTAINS -> SNOWY_LEVELS
+        WorldId.ROADWAYS -> ROADWAYS_LEVELS
+        WorldId.SPACE -> SPACE_LEVELS
     }
 
     fun getLevel(number: Int): LevelConfig {
@@ -173,6 +203,8 @@ object LevelCatalog {
             WorldId.DESERT_CANYON -> 45f
             WorldId.NEON_CITY -> 49f
             WorldId.SNOWY_MOUNTAINS -> 52f
+            WorldId.ROADWAYS -> 54f
+            WorldId.SPACE -> 58f
         }
         val names = listOf("Vanguard Run", "Blitz Corridor", "Iron Gauntlet", "Apex Trial")
         val title = names[rng.nextInt(names.size)]

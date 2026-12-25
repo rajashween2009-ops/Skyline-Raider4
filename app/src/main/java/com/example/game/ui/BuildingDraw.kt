@@ -741,11 +741,35 @@ internal fun DrawScope.drawMovingObstacle3D(
     drawRect(outlineCol, Offset(flx, fty), Size((frx - flx).coerceAtLeast(1f), (fby - fty).coerceAtLeast(1f)), style = Stroke(outlineW.coerceAtLeast(1.5f)))
 }
 
+private val ROADWAYS_COLORS = arrayOf(
+    Color(0xFFC9684B), // Brick apartment
+    Color(0xFFE8D7B9), // Coastal stucco
+    Color(0xFF4F87A3), // Glass office
+    Color(0xFF6B9E78), // Garden townhome
+    Color(0xFFD99543), // Highway diner
+    Color(0xFF8C7A6B), // Stone plaza
+    Color(0xFFE07A6B), // Coral motel
+    Color(0xFF5D6B82), // Metro hotel
+)
+
+private val SPACE_COLORS = arrayOf(
+    Color(0xFF5E628A), // Lunar titanium
+    Color(0xFF3E356B), // Deep nebula
+    Color(0xFF46688A), // Orbital steel
+    Color(0xFF6A4C82), // Alien quartz
+    Color(0xFF314D63), // Pressurized hull
+    Color(0xFF7D7B9E), // Crater basalt
+    Color(0xFF4A3C70), // Obsidian dome
+    Color(0xFF3F6E7A), // Bio-pod teal
+)
+
 private fun pickBuildingColor(world: WorldId, isCartoon: Boolean, colorIndex: Int): Color {
     val palette = when {
         world == WorldId.DESERT_CANYON && isCartoon -> DESERT_CARTOON_COLORS
         world == WorldId.DESERT_CANYON -> DESERT_REAL_COLORS
         world == WorldId.NEON_CITY -> NEON_COLORS
+        world == WorldId.ROADWAYS -> ROADWAYS_COLORS
+        world == WorldId.SPACE -> SPACE_COLORS
         else -> SNOW_COLORS
     }
     return palette[abs(colorIndex) % palette.size]
@@ -753,6 +777,8 @@ private fun pickBuildingColor(world: WorldId, isCartoon: Boolean, colorIndex: In
 
 private fun pickWindowColor(world: WorldId, isCartoon: Boolean, seed: Int, colorIndex: Int): Color = when {
     world == WorldId.NEON_CITY -> NEON_ACCENTS[abs(seed + colorIndex) % NEON_ACCENTS.size]
+    world == WorldId.SPACE -> if (seed % 2 == 0) Color(0xFF69F0A6) else Color(0xFF8AF5FF)
+    world == WorldId.ROADWAYS -> if (seed % 3 == 0) Color(0xFFFFE599) else Color(0xFFA8E6FF)
     world == WorldId.SNOWY_MOUNTAINS -> if (seed % 2 == 0) Color(0xFFFFD98A) else Color(0xFFA7E9FF)
     isCartoon -> if (seed % 2 == 0) Color(0xFFFFE599) else Color(0xFF9DF0FF)
     else -> Color(0xFFFFD38C)
