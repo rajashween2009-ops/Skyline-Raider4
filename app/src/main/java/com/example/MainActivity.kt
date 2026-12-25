@@ -43,6 +43,8 @@ class MainActivity : ComponentActivity() {
                 val screen by gameViewModel.screen.collectAsStateWithLifecycle()
                 val progress by gameViewModel.progress.collectAsStateWithLifecycle()
                 val selectedWorld by gameViewModel.selectedWorld.collectAsStateWithLifecycle()
+                val activeScenery by gameViewModel.activeScenery.collectAsStateWithLifecycle()
+                val garageInitialTab by gameViewModel.garageInitialTab.collectAsStateWithLifecycle()
 
                 AnimatedContent(
                     targetState = screen,
@@ -61,9 +63,13 @@ class MainActivity : ComponentActivity() {
                     when (activeScreen) {
                         AppScreen.MAIN_MENU -> MainMenuScreen(
                             progress = progress,
+                            selectedScenery = activeScenery,
+                            activeSkin = gameViewModel.activeSkin,
                             onPlay = gameViewModel::onPlayFromMenu,
                             onDailyChallenge = gameViewModel::startDailyChallenge,
-                            onOpenGarage = gameViewModel::openGarage,
+                            onOpenDrones = { gameViewModel.openGarage(initialTab = 3) },
+                            onOpenGarage = { gameViewModel.openGarage(initialTab = 0) },
+                            onSelectScenery = { world -> gameViewModel.selectScenery(world) },
                             onOpenSettings = { gameViewModel.openSettings(fromPause = false) },
                             onStartTutorial = gameViewModel::startTutorial,
                         )
@@ -72,7 +78,8 @@ class MainActivity : ComponentActivity() {
                             progress = progress,
                             onSelectWorld = gameViewModel::selectWorldTab,
                             onSelectLevel = gameViewModel::playLevel,
-                            onOpenGarage = gameViewModel::openGarage,
+                            onOpenDrones = { gameViewModel.openGarage(initialTab = 3) },
+                            onOpenGarage = { gameViewModel.openGarage(initialTab = 0) },
                             onBackToMenu = gameViewModel::openMainMenu,
                         )
                         AppScreen.GARAGE -> GarageScreen(
@@ -81,7 +88,8 @@ class MainActivity : ComponentActivity() {
                             onBuyOrEquipSkin = gameViewModel::buyOrEquipSkin,
                             onUnlockSkill = gameViewModel::unlockSkill,
                             onEquipGear = gameViewModel::equipGear,
-                            onBack = gameViewModel::openMainMenu,
+                            onBack = gameViewModel::closeGarage,
+                            initialTab = garageInitialTab,
                         )
                         AppScreen.SETTINGS -> SettingsScreen(
                             settings = progress.settings,

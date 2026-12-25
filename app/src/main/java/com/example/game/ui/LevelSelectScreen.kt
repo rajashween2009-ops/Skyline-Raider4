@@ -32,6 +32,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.Flight
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -105,6 +106,7 @@ fun LevelSelectScreen(
     progress: ProgressSnapshot,
     onSelectWorld: (WorldId) -> Unit,
     onSelectLevel: (Int) -> Unit,
+    onOpenDrones: () -> Unit,
     onOpenGarage: () -> Unit,
     onBackToMenu: () -> Unit,
     modifier: Modifier = Modifier,
@@ -272,13 +274,35 @@ fun LevelSelectScreen(
                         )
                     }
                     CartoonButton(
+                        onClick = onOpenDrones,
+                        fillColor = BerryCoral,
+                        shadowColor = BerryCoralDeep,
+                        cornerRadius = 14.dp,
+                        lipHeight = 4.dp,
+                        borderWidth = 2.5.dp,
+                        contentPaddingHorizontal = 10.dp,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("level_select_drones_button"),
+                    ) {
+                        Icon(Icons.Rounded.Flight, null, tint = CreamHighlight, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.action_drones),
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            color = CreamHighlight,
+                        )
+                    }
+                    CartoonButton(
                         onClick = onOpenGarage,
                         fillColor = TangerinePop,
                         shadowColor = TangerineDeep,
                         cornerRadius = 14.dp,
                         lipHeight = 4.dp,
                         borderWidth = 2.5.dp,
-                        contentPaddingHorizontal = 12.dp,
+                        contentPaddingHorizontal = 10.dp,
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("level_select_garage_button"),
@@ -289,7 +313,7 @@ fun LevelSelectScreen(
                             text = stringResource(R.string.action_garage),
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             color = CreamHighlight,
                         )
                     }

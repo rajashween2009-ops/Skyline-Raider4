@@ -90,4 +90,14 @@
     <string name="tutorial_step_shoot">STEP 2/3  ·  AIM AT THE DRONE TO AUTO-FIRE</string>
     <string name="tutorial_step_boost">STEP 3/3  ·  TAP BOOST FOR OVERDRIVE</string>
     <string name="tutorial_complete_title">TRAINING COMPLETE</string>
+    <string name="action_drones">DRONES</string>
+    <string name="action_scenery">SCENERY</string>
+    <string name="scenery_picker_title">SCENERY</string>
+    <string name="scenery_picker_subtitle">Earn stars to unlock locked worlds</string>
+    <string name="scenery_active">ACTIVE</string>
+    <string name="scenery_apply">USE</string>
+    <string name="scenery_stars_needed_fmt">%1$d/%2$d★</string>
+    <string name="cd_scenery_button">Choose scenery</string>
+    <string name="cd_drones_button">Open drones shop</string>
+    <string name="cd_close_scenery">Close scenery picker</string>
 </resources>

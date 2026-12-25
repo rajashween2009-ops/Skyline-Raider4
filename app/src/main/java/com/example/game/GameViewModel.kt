@@ -48,10 +48,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedWorld = MutableStateFlow(WorldId.DESERT_CANYON)
     val selectedWorld: StateFlow<WorldId> = _selectedWorld.asStateFlow()
 
+    private val _activeScenery = MutableStateFlow(WorldId.DESERT_CANYON)
+    val activeScenery: StateFlow<WorldId> = _activeScenery.asStateFlow()
+
+    private val _garageInitialTab = MutableStateFlow(0)
+    val garageInitialTab: StateFlow<Int> = _garageInitialTab.asStateFlow()
+
     private val _hudState = MutableStateFlow(engine.toHudState(isSfxEnabled = _progress.value.settings.sfxEnabled))
     val hudState: StateFlow<HudState> = _hudState.asStateFlow()
 
     private var settingsReturnScreen: AppScreen = AppScreen.MAIN_MENU
+    private var garageReturnScreen: AppScreen = AppScreen.MAIN_MENU
     private var lastHudSyncNanos = 0L
     private var completionRecordedForRun = false
 
@@ -114,9 +121,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _selectedWorld.value = world
     }
 
-    fun openGarage() {
+    fun selectScenery(world: WorldId): Boolean {
         refreshProgress()
+        if (!progressStore.isWorldUnlocked(world)) {
+            return false
+        }
+        _activeScenery.value = world
+        _selectedWorld.value = world
+        audio.playEnemyHit()
+        haptics.pulseLight()
+        return true
+    }
+
+    fun openGarage(initialTab: Int = 0) {
+        refreshProgress()
+        garageReturnScreen = if (_screen.value == AppScreen.LEVEL_SELECT) AppScreen.LEVEL_SELECT else AppScreen.MAIN_MENU
+        _garageInitialTab.value = initialTab.coerceIn(0, 3)
         _screen.value = AppScreen.GARAGE
+    }
+
+    fun closeGarage() {
+        refreshProgress()
+        _screen.value = garageReturnScreen
     }
 
     fun openSettings(fromPause: Boolean = false) {
@@ -172,6 +198,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         completionRecordedForRun = false
         val cfg = LevelCatalog.getLevel(levelNumber)
         _selectedWorld.value = cfg.world
+        if (progressStore.isWorldUnlocked(cfg.world)) {
+            _activeScenery.value = cfg.world
+        }
         val snap = _progress.value
         engine.startLevelConfig(cfg, snap.upgrades, snap.effectiveStats)
         _hudState.value = engine.toHudState(isSfxEnabled = audio.isSfxEnabled)

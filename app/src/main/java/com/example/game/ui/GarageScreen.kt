@@ -98,9 +98,10 @@ fun GarageScreen(
     onUnlockSkill: (String) -> Unit,
     onEquipGear: (String) -> Unit,
     onBack: () -> Unit,
+    initialTab: Int = 0,
     modifier: Modifier = Modifier,
 ) {
-    var activeTab by remember { mutableIntStateOf(0) } // 0=Upgrades, 1=Skills, 2=Gear, 3=Skins
+    var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) } // 0=Upgrades, 1=Skills, 2=Gear, 3=Drones
     BackHandler(onBack = onBack)
 
     val pilot = progress.pilotLevelInfo
