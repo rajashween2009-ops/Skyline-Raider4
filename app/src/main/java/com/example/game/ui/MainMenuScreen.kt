@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -279,55 +280,87 @@ fun MainMenuScreen(
                 )
             }
 
-            // Primary actions: PLAY + DAILY (with real escalating streak reward) + BOSS RUSH
+            // Primary actions: PLAY + STORE + DAILY (always visible above the fold)
             val nextStreakDay = if (progress.dailyStreakDays >= 7) 1 else progress.dailyStreakDays + 1
             val nextStreakCoins = DailyStreakCatalog.coinsForDay(nextStreakDay)
             val rushCd = stringResource(R.string.cd_boss_rush_button)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            val storeCd = stringResource(R.string.cd_store_button)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
                 CartoonButton(
                     onClick = onPlay,
                     fillColor = TangerinePop,
                     shadowColor = TangerineDeep,
                     cornerRadius = 18.dp,
                     lipHeight = 5.dp,
-                    contentPaddingHorizontal = 16.dp,
+                    contentPaddingHorizontal = 14.dp,
                     modifier = Modifier
                         .height(54.dp)
-                        .width(152.dp)
+                        .width(136.dp)
                         .testTag("menu_play_button"),
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = CreamHighlight, modifier = Modifier.size(26.dp))
-                    Spacer(Modifier.width(3.dp))
+                    Icon(Icons.Rounded.PlayArrow, null, tint = CreamHighlight, modifier = Modifier.size(25.dp))
+                    Spacer(Modifier.width(2.dp))
                     Text(
                         text = stringResource(R.string.action_play),
                         fontFamily = FredokaFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        letterSpacing = 0.8.sp,
+                        fontSize = 19.sp,
+                        letterSpacing = 0.6.sp,
                         color = CreamHighlight,
                     )
                 }
 
                 CartoonButton(
-                    onClick = onDailyChallenge,
-                    fillColor = if (progress.dailyCompletedToday) CreamPanel else SunbeamGold,
-                    shadowColor = if (progress.dailyCompletedToday) CreamShadow else SunbeamGoldDeep,
+                    onClick = onOpenDrones,
+                    fillColor = SunbeamGold,
+                    shadowColor = SunbeamGoldDeep,
                     cornerRadius = 18.dp,
                     lipHeight = 5.dp,
                     contentPaddingHorizontal = 12.dp,
                     modifier = Modifier
                         .height(54.dp)
+                        .semantics { contentDescription = storeCd }
+                        .testTag("menu_store_button"),
+                ) {
+                    Icon(Icons.Rounded.Storefront, null, tint = InkEspresso, modifier = Modifier.size(21.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = stringResource(R.string.action_store),
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = InkEspresso,
+                    )
+                }
+
+                CartoonButton(
+                    onClick = onDailyChallenge,
+                    fillColor = if (progress.dailyCompletedToday) CreamPanel else SkyTeal,
+                    shadowColor = if (progress.dailyCompletedToday) CreamShadow else SkyTealDeep,
+                    cornerRadius = 18.dp,
+                    lipHeight = 5.dp,
+                    contentPaddingHorizontal = 11.dp,
+                    modifier = Modifier
+                        .height(54.dp)
                         .testTag("menu_daily_button"),
                 ) {
-                    Icon(Icons.Rounded.CalendarToday, null, tint = InkEspresso, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        Icons.Rounded.CalendarToday,
+                        null,
+                        tint = if (progress.dailyCompletedToday) InkEspresso else CreamHighlight,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
                     Column(horizontalAlignment = Alignment.Start) {
                         Text(
                             text = stringResource(R.string.action_daily),
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
-                            color = InkEspresso,
+                            fontSize = 12.sp,
+                            color = if (progress.dailyCompletedToday) InkEspresso else CreamHighlight,
                         )
                         Text(
                             text = if (progress.dailyCompletedToday) {
@@ -338,7 +371,7 @@ fun MainMenuScreen(
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 10.sp,
-                            color = if (progress.dailyCompletedToday) SageGreenDeep else TangerineDeep,
+                            color = if (progress.dailyCompletedToday) SageGreenDeep else SunbeamGold,
                         )
                     }
                 }
@@ -392,7 +425,10 @@ fun MainMenuScreen(
             // Direct access row: DRONES + SCENERY + GARAGE
             val dronesCd = stringResource(R.string.cd_drones_button)
             val sceneryCd = stringResource(R.string.cd_scenery_button)
-            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
                 CartoonButton(
                     onClick = onOpenDrones,
                     fillColor = BerryCoral,
@@ -405,10 +441,10 @@ fun MainMenuScreen(
                         .semantics { contentDescription = dronesCd }
                         .testTag("menu_drones_button"),
                 ) {
-                    Icon(Icons.Rounded.Storefront, null, tint = SunbeamGold, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Flight, null, tint = CreamHighlight, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        text = stringResource(R.string.action_drone_shop),
+                        text = stringResource(R.string.action_drones),
                         fontFamily = FredokaFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
@@ -422,19 +458,19 @@ fun MainMenuScreen(
                     shadowColor = SkyTealDeep,
                     cornerRadius = 15.dp,
                     lipHeight = 5.dp,
-                    contentPaddingHorizontal = 13.dp,
+                    contentPaddingHorizontal = 11.dp,
                     modifier = Modifier
                         .height(50.dp)
                         .semantics { contentDescription = sceneryCd }
                         .testTag("menu_scenery_button"),
                 ) {
-                    Icon(Icons.Rounded.Landscape, null, tint = CreamHighlight, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Icon(Icons.Rounded.Landscape, null, tint = CreamHighlight, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(
                         text = stringResource(R.string.action_scenery),
                         fontFamily = FredokaFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        fontSize = 12.sp,
                         color = CreamHighlight,
                     )
                 }

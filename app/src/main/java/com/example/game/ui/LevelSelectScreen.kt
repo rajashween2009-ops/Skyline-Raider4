@@ -290,10 +290,10 @@ fun LevelSelectScreen(
                             .height(48.dp)
                             .testTag("level_select_drones_button"),
                     ) {
-                        Icon(Icons.Rounded.Storefront, null, tint = SunbeamGold, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Flight, null, tint = CreamHighlight, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = stringResource(R.string.action_drone_shop),
+                            text = stringResource(R.string.action_drones),
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
@@ -302,24 +302,24 @@ fun LevelSelectScreen(
                     }
                     CartoonButton(
                         onClick = onOpenGarage,
-                        fillColor = TangerinePop,
-                        shadowColor = TangerineDeep,
+                        fillColor = SunbeamGold,
+                        shadowColor = SunbeamGoldDeep,
                         cornerRadius = 14.dp,
                         lipHeight = 4.dp,
                         borderWidth = 2.5.dp,
-                        contentPaddingHorizontal = 10.dp,
+                        contentPaddingHorizontal = 9.dp,
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("level_select_garage_button"),
                     ) {
-                        Icon(Icons.Rounded.Build, null, tint = CreamHighlight, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Storefront, null, tint = InkEspresso, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = stringResource(R.string.action_garage),
+                            text = stringResource(R.string.action_store),
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
-                            color = CreamHighlight,
+                            color = InkEspresso,
                         )
                     }
                 }
@@ -350,6 +350,28 @@ fun LevelSelectScreen(
                             fontSize = 15.sp,
                             color = SunbeamGold,
                         )
+                        CartoonButton(
+                            onClick = onOpenGarage,
+                            fillColor = SunbeamGold,
+                            shadowColor = SunbeamGoldDeep,
+                            cornerRadius = 15.dp,
+                            lipHeight = 4.dp,
+                            borderWidth = 2.5.dp,
+                            contentPaddingHorizontal = 14.dp,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("locked_world_open_store_button"),
+                        ) {
+                            Icon(Icons.Rounded.Storefront, null, tint = InkEspresso, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.action_store),
+                                fontFamily = FredokaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = InkEspresso,
+                            )
+                        }
                     }
                 }
             } else {

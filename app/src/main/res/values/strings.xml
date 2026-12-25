@@ -62,7 +62,9 @@
     <string name="cd_level_locked">Level %1$d locked</string>
     <string name="cd_level_unlocked">Play level %1$d, %2$s</string>
     <string name="pause_title">PAUSED</string>
-    <string name="garage_title">GARAGE</string>
+    <string name="garage_title">STORE</string>
+    <string name="action_store">STORE</string>
+    <string name="cd_store_button">Open store</string>
     <string name="garage_tab_upgrades">UPGRADES</string>
     <string name="garage_tab_skills">SKILLS</string>
     <string name="garage_tab_gear">GEAR</string>

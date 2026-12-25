@@ -123,10 +123,10 @@ fun GarageScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            // Header with Back, 4 chunky RPG tabs, Pilot SP badge, and Coins
+            // Slim header: Back + STORE title + Coins balance
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -158,53 +158,6 @@ fun GarageScreen(
                     )
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp)
-                        .horizontalScroll(rememberScrollState()),
-                ) {
-                    GarageTabChip(
-                        label = stringResource(R.string.garage_tab_upgrades),
-                        selected = activeTab == 0,
-                        onClick = { activeTab = 0 },
-                        tag = "garage_tab_upgrades",
-                    )
-                    GarageTabChip(
-                        label = stringResource(R.string.garage_tab_skills),
-                        selected = activeTab == 1,
-                        badgeText = if (pilot.skillPointsAvailable > 0) "${pilot.skillPointsAvailable}" else null,
-                        onClick = { activeTab = 1 },
-                        tag = "garage_tab_skills",
-                    )
-                    GarageTabChip(
-                        label = stringResource(R.string.garage_tab_gear),
-                        selected = activeTab == 2,
-                        onClick = { activeTab = 2 },
-                        tag = "garage_tab_gear",
-                    )
-                    GarageTabChip(
-                        label = stringResource(R.string.action_drone_shop),
-                        selected = activeTab == 3,
-                        onClick = { activeTab = 3 },
-                        tag = "garage_tab_skins",
-                    )
-                    GarageTabChip(
-                        label = stringResource(R.string.garage_tab_scenery),
-                        selected = activeTab == 4,
-                        onClick = { activeTab = 4 },
-                        tag = "garage_tab_scenery",
-                    )
-                    GarageTabChip(
-                        label = stringResource(R.string.garage_tab_badges),
-                        selected = activeTab == 5,
-                        badgeText = if (progress.claimableAchievementsCount > 0) "${progress.claimableAchievementsCount}" else null,
-                        onClick = { activeTab = 5 },
-                        tag = "garage_tab_badges",
-                    )
-                }
-
                 CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
                     Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(18.dp))
                     Text(
@@ -215,6 +168,57 @@ fun GarageScreen(
                         color = InkEspresso,
                     )
                 }
+            }
+
+            // Full-width visible tab bar — all 6 tabs always visible with zero hidden scrolling
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                GarageTabChip(
+                    label = stringResource(R.string.garage_tab_skins),
+                    selected = activeTab == 3,
+                    onClick = { activeTab = 3 },
+                    tag = "garage_tab_skins",
+                    modifier = Modifier.weight(1f),
+                )
+                GarageTabChip(
+                    label = stringResource(R.string.garage_tab_scenery),
+                    selected = activeTab == 4,
+                    onClick = { activeTab = 4 },
+                    tag = "garage_tab_scenery",
+                    modifier = Modifier.weight(1f),
+                )
+                GarageTabChip(
+                    label = stringResource(R.string.garage_tab_upgrades),
+                    selected = activeTab == 0,
+                    onClick = { activeTab = 0 },
+                    tag = "garage_tab_upgrades",
+                    modifier = Modifier.weight(1f),
+                )
+                GarageTabChip(
+                    label = stringResource(R.string.garage_tab_skills),
+                    selected = activeTab == 1,
+                    badgeText = if (pilot.skillPointsAvailable > 0) "${pilot.skillPointsAvailable}" else null,
+                    onClick = { activeTab = 1 },
+                    tag = "garage_tab_skills",
+                    modifier = Modifier.weight(1f),
+                )
+                GarageTabChip(
+                    label = stringResource(R.string.garage_tab_gear),
+                    selected = activeTab == 2,
+                    onClick = { activeTab = 2 },
+                    tag = "garage_tab_gear",
+                    modifier = Modifier.weight(1f),
+                )
+                GarageTabChip(
+                    label = stringResource(R.string.garage_tab_badges),
+                    selected = activeTab == 5,
+                    badgeText = if (progress.claimableAchievementsCount > 0) "${progress.claimableAchievementsCount}" else null,
+                    onClick = { activeTab = 5 },
+                    tag = "garage_tab_badges",
+                    modifier = Modifier.weight(1f),
+                )
             }
 
             when (activeTab) {
@@ -262,6 +266,7 @@ private fun GarageTabChip(
     selected: Boolean,
     onClick: () -> Unit,
     tag: String,
+    modifier: Modifier = Modifier,
     badgeText: String? = null,
 ) {
     val fill = if (selected) TangerinePop else CreamPanel
@@ -272,11 +277,11 @@ private fun GarageTabChip(
         onClick = onClick,
         fillColor = fill,
         shadowColor = lip,
-        cornerRadius = 14.dp,
+        cornerRadius = 13.dp,
         lipHeight = 4.dp,
-        borderWidth = 2.5.dp,
-        contentPaddingHorizontal = 9.dp,
-        modifier = Modifier
+        borderWidth = 2.2.dp,
+        contentPaddingHorizontal = 4.dp,
+        modifier = modifier
             .height(48.dp)
             .testTag(tag),
     ) {
@@ -284,23 +289,25 @@ private fun GarageTabChip(
             text = label,
             fontFamily = FredokaFontFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         if (badgeText != null) {
-            Spacer(Modifier.width(5.dp))
+            Spacer(Modifier.width(4.dp))
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
                     .background(SunbeamGold)
-                    .border(2.dp, InkEspresso, CircleShape)
-                    .padding(horizontal = 6.dp, vertical = 1.dp),
+                    .border(1.8.dp, InkEspresso, CircleShape)
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
             ) {
                 Text(
                     text = badgeText,
                     fontFamily = FredokaFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
                     color = InkEspresso,
                 )
             }
@@ -412,12 +419,12 @@ private fun UpgradeCard(
         shadowColor = CreamShadow,
         cornerRadius = 18.dp,
         lipHeight = 5.dp,
-        modifier = modifier.height(250.dp),
+        modifier = modifier.height(216.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 14.dp),
+                .padding(horizontal = 10.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

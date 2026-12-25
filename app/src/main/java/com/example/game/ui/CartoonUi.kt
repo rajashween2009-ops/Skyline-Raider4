@@ -85,6 +85,7 @@ fun CartoonButton(
     val actualLip = if (enabled) shadowColor else InkEspresso.copy(alpha = 0.35f)
 
     Box(
+        propagateMinConstraints = true,
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
@@ -99,7 +100,7 @@ fun CartoonButton(
                 onClick = onClick,
             ),
     ) {
-        // Extruded cartoon shadow lip
+        // Extruded cartoon shadow lip matches the cap size without driving Box constraints
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -109,32 +110,37 @@ fun CartoonButton(
                 .border(borderWidth, InkEspresso, shape),
         )
 
-        // Main chunky button cap
+        // Main chunky button cap drives intrinsic width when parent is unbounded (e.g. horizontalScroll)
         Box(
             modifier = Modifier
-                .matchParentSize()
                 .offset(y = pressOffset)
                 .clip(shape)
                 .background(actualFill)
                 .border(borderWidth, InkEspresso, shape),
             contentAlignment = Alignment.Center,
         ) {
-            // Glossy cel top highlight stripe
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                    .height(6.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = if (enabled) 0.34f else 0.12f)),
-            )
-
             Row(
                 modifier = Modifier.padding(horizontal = contentPaddingHorizontal),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
                 content = content,
+            )
+        }
+
+        // Glossy cel top highlight stripe overlay matching the exact resolved button cap width
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .offset(y = pressOffset)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = if (enabled) 0.34f else 0.12f)),
             )
         }
     }
