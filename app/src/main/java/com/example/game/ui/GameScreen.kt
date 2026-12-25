@@ -31,8 +31,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -350,7 +352,7 @@ private fun TopHudOverlay(
         // Left: Level badge + chunky Hull bar
         Column(
             verticalArrangement = Arrangement.spacedBy(3.dp),
-            modifier = Modifier.widthIn(min = 148.dp, max = 218.dp),
+            modifier = Modifier.widthIn(min = 124.dp, max = 192.dp),
         ) {
             CartoonPanel(
                 fillColor = CreamPanel,
@@ -359,7 +361,7 @@ private fun TopHudOverlay(
                 lipHeight = 4.dp,
                 borderWidth = 2.5.dp,
             ) {
-                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -375,16 +377,18 @@ private fun TopHudOverlay(
                             } + if (hud.isAceMode) " · ACE" else "",
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             color = if (hud.isAceMode || hud.isBossRush) BerryCoralDeep else TangerineDeep,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = "${hud.hp}/${hud.maxHp}",
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             color = InkEspresso,
                         )
                     }
@@ -393,7 +397,7 @@ private fun TopHudOverlay(
                         fraction = hpFraction,
                         fillColor = hpColor,
                         trackColor = InkEspressoSoft.copy(alpha = 0.35f),
-                        height = 12.dp,
+                        height = 11.dp,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -405,7 +409,8 @@ private fun TopHudOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
-                .widthIn(min = 170.dp, max = 270.dp)
+                .weight(1f)
+                .widthIn(min = 128.dp, max = 250.dp)
                 .padding(horizontal = 6.dp),
         ) {
             Row(
@@ -1048,13 +1053,17 @@ private fun CartoonResultCard(
         lipHeight = 7.dp,
         borderWidth = 3.5.dp,
         modifier = Modifier
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(vertical = 8.dp)
             .widthIn(min = 340.dp, max = 480.dp)
             .testTag("level_result_card"),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+            modifier = Modifier
+                .padding(horizontal = 22.dp, vertical = 12.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             CartoonTitleText(
                 text = when {
@@ -1128,8 +1137,19 @@ private fun CartoonResultCard(
                 }
             }
 
-            if (stars.streakDay > 0 || stars.critHitsRun > 0) {
+            if (stars.streakDay > 0 || stars.critHitsRun > 0 || hud.isBossRush) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (hud.isBossRush) {
+                        CartoonChip(fillColor = BerryCoral, shadowColor = BerryCoralDeep) {
+                            Text(
+                                text = stringResource(R.string.boss_rush_stage_fmt, (stars.bossRushStageReached.takeIf { it > 0 } ?: hud.bossRushStage).coerceIn(1, 5)),
+                                fontFamily = FredokaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = CreamHighlight,
+                            )
+                        }
+                    }
                     if (stars.streakDay > 0) {
                         CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
                             Text(
@@ -1155,7 +1175,7 @@ private fun CartoonResultCard(
                 }
             }
 
-            if ((isVictory || isEndlessEnd) && (stars.coinsEarnedTotal > 0 || stars.xpEarnedTotal > 0 || stars.isNewBestScore || stars.leveledUp || stars.droppedGearLabel.isNotBlank())) {
+            if ((isVictory || isEndlessEnd || (hud.isBossRush && hud.phase == GamePhase.GAME_OVER)) && (stars.coinsEarnedTotal > 0 || stars.xpEarnedTotal > 0 || stars.isNewBestScore || stars.leveledUp || stars.droppedGearLabel.isNotBlank())) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1264,7 +1284,8 @@ private fun CartoonResultCard(
                     if (hud.isEndless) {
                         CartoonResultStat("WAVE", hud.endlessWave.toString())
                     } else {
-                        CartoonResultStat(stringResource(R.string.stat_hull_left), "${hud.hp}%")
+                        val hullPct = ((hud.hp.coerceAtLeast(0) * 100) / hud.maxHp.coerceAtLeast(1)).coerceIn(0, 100)
+                        CartoonResultStat(stringResource(R.string.stat_hull_left), "$hullPct%")
                     }
                 }
             }

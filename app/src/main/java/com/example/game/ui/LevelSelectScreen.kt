@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -439,10 +440,15 @@ fun LevelSelectScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.SpaceBetween,
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -461,7 +467,7 @@ fun LevelSelectScreen(
                                         text = stringResource(R.string.level_card_number_fmt, focusedConfig.worldLevelNumber),
                                         fontFamily = FredokaFontFamily,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
+                                        fontSize = 13.sp,
                                         color = SkyTealDeep,
                                     )
                                 }
@@ -469,7 +475,7 @@ fun LevelSelectScreen(
                                     text = focusedBrief.codename,
                                     fontFamily = FredokaFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 20.sp,
+                                    fontSize = 18.sp,
                                     color = InkEspresso,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -478,15 +484,15 @@ fun LevelSelectScreen(
                                     text = focusedBrief.brief,
                                     fontFamily = FredokaFontFamily,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 12.sp,
-                                    lineHeight = 16.sp,
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 14.5.sp,
                                     color = InkEspressoSoft,
-                                    maxLines = 4,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
 
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,

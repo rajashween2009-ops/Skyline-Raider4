@@ -398,7 +398,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             lastHudSyncNanos = frameNanos
             val updated = syncHudSnapshot()
             val keepResult = completionRecordedForRun &&
-                (newPhase == GamePhase.VICTORY || (newPhase == GamePhase.GAME_OVER && engine.levelConfig.isEndless))
+                (newPhase == GamePhase.VICTORY || (newPhase == GamePhase.GAME_OVER && (engine.levelConfig.isEndless || engine.levelConfig.isBossRush)))
             val keptStar = if (keepResult) current.starResult else updated.starResult
             val merged = updated.copy(starResult = keptStar)
             if (merged != current) {
@@ -464,15 +464,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (cfg.isDailyChallenge) {
             val (streakDay, dailyBonus) = progressStore.claimDailyChallengeWithStreak(LevelCatalog.todayDateKey())
             val streakXp = if (dailyBonus > 0) com.example.game.data.DailyStreakCatalog.xpForDay(streakDay) else 0
-            if (streakXp > 0) progressStore.addXp(streakXp)
+            val streakXpRes = if (streakXp > 0) progressStore.addXp(streakXp) else null
             refreshProgress()
             _hudState.value = syncHudSnapshot().copy(
                 starResult = engine.starResult.copy(
                     coinsEarnedTotal = runCoins + dailyBonus + salvageCoins,
                     dailyBonusCoins = dailyBonus,
                     xpEarnedTotal = totalXpEarned + streakXp,
-                    leveledUp = xpRes.leveledUp,
-                    newPilotLevel = xpRes.info.level,
+                    leveledUp = xpRes.leveledUp || (streakXpRes?.leveledUp == true),
+                    newPilotLevel = streakXpRes?.info?.level ?: xpRes.info.level,
                     droppedGearLabel = dropRes?.item?.name ?: "",
                     droppedGearWasDuplicate = dropRes?.wasDuplicate ?: false,
                     salvageCoins = salvageCoins,
@@ -488,15 +488,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             starsEarned = engine.starResult.starsEarned,
             score = engine.score,
         )
+        val aceBonusCoins = if (cfg.isAceMode) reward.totalBonusCoins else 0
+        val aceBonusXp = if (cfg.isAceMode) briefingXp else 0
+        if (aceBonusCoins > 0) progressStore.addCoins(aceBonusCoins)
+        val aceXpRes = if (aceBonusXp > 0) progressStore.addXp(aceBonusXp) else null
         progressStore.recordRankAndAce(cfg.number, engine.starResult.rank ?: com.example.game.data.MissionRank.C, cfg.isAceMode)
         refreshProgress()
         _hudState.value = syncHudSnapshot().copy(
             starResult = engine.starResult.copy(
                 isNewBestScore = reward.isNewBestScore,
-                coinsEarnedTotal = runCoins + reward.totalBonusCoins + salvageCoins,
-                xpEarnedTotal = totalXpEarned,
-                leveledUp = xpRes.leveledUp,
-                newPilotLevel = xpRes.info.level,
+                coinsEarnedTotal = runCoins + reward.totalBonusCoins + aceBonusCoins + salvageCoins,
+                xpEarnedTotal = totalXpEarned + aceBonusXp,
+                leveledUp = xpRes.leveledUp || (aceXpRes?.leveledUp == true),
+                newPilotLevel = aceXpRes?.info?.level ?: xpRes.info.level,
                 droppedGearLabel = dropRes?.item?.name ?: "",
                 droppedGearWasDuplicate = dropRes?.wasDuplicate ?: false,
                 salvageCoins = salvageCoins,

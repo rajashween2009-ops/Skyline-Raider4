@@ -707,6 +707,53 @@ class SkylineRaiderTest {
         aceEngine.startLevelConfig(LevelCatalog.getLevel(1).copy(isAceMode = true))
 
         assertTrue("Ace enemies should have higher HP than Normal", aceEngine.enemies.first().maxHp > normalEngine.enemies.first().maxHp)
+
+        // Destroy one identical scout in both modes via EMP to verify exact 2x coins & XP
+        val normalTarget = normalEngine.enemies.first()
+        val aceTarget = aceEngine.enemies.first()
+        normalTarget.hp = 10
+        aceTarget.hp = 10
+        normalEngine.player.specialCharge = 1f
+        aceEngine.player.specialCharge = 1f
+        assertTrue(normalEngine.triggerSpecial())
+        assertTrue(aceEngine.triggerSpecial())
+        assertEquals("Ace mode must award 2x coins", normalEngine.coinsEarnedRun * 2, aceEngine.coinsEarnedRun)
+        assertEquals("Ace mode must award 2x XP", normalEngine.xpEarnedRun * 2, aceEngine.xpEarnedRun)
+    }
+
+    @Test
+    fun `squad formations arrange symmetric v-formation and pincer flanks and power-ups spawn early`() {
+        val engine = GameEngine(seed = 123L)
+        engine.startLevelConfig(LevelCatalog.getLevel(11)) // Neon Lv1 (non-breather, non-tutorial)
+        // Clear initial wave (wave 1) and force wave 2 & wave 3 via stepping
+        engine.enemies.clear()
+        engine.step(0.05f) // spawns wave 2
+        engine.enemies.clear()
+        engine.step(0.05f) // spawns wave 3 (V-FORMATION)
+        val vSquad = engine.enemies.toList()
+        assertTrue("V-formation should spawn at least 2 units", vSquad.size >= 2)
+        val firstPhase = vSquad.first().bobPhase
+        assertTrue(
+            "V-formation should use synced bobPhase",
+            vSquad.all { kotlin.math.abs(it.bobPhase - firstPhase) < 0.001f },
+        )
+        assertTrue("V-formation units should span opposite sides", vSquad.any { it.anchorX < 0f } && vSquad.any { it.anchorX > 0f })
+
+        // Advance through waves 4, 5, 6 to confirm Pincer Squad flanks with MovePattern.FLANK
+        repeat(3) {
+            engine.enemies.clear()
+            engine.step(0.05f)
+        }
+        val pincer = engine.enemies.toList()
+        assertTrue("Pincer squad should spawn at least 2 units", pincer.size >= 2)
+        assertTrue(
+            "Pincer squad should use FLANK pattern",
+            pincer.all { it.pattern == com.example.game.model.MovePattern.FLANK },
+        )
+
+        // Verify first power-up ring spawns within 6 seconds of flight
+        repeat(120) { engine.step(0.05f) } // 6.0s total
+        assertTrue("Power-up ring should spawn early in flight", engine.powerUpPool.any { it.active })
     }
 
     @Test

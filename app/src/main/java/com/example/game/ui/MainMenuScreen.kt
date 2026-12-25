@@ -28,8 +28,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -75,6 +77,7 @@ import com.example.R
 import com.example.game.assets.DroneSkin
 import com.example.game.assets.GameAssetIds
 import com.example.game.assets.WorldId
+import com.example.game.data.DailyStreakCatalog
 import com.example.game.data.ProgressSnapshot
 import com.example.ui.theme.BerryCoral
 import com.example.ui.theme.BerryCoralDeep
@@ -197,14 +200,15 @@ fun MainMenuScreen(
             }
         }
 
-        // Left-aligned hero logo + chunky cartoon buttons
+        // Left-aligned hero logo + chunky cartoon buttons (scroll-safe on compact landscape heights)
         Column(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 30.dp, vertical = 14.dp)
-                .widthIn(max = 460.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 24.dp, vertical = 10.dp)
+                .widthIn(max = 470.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -240,33 +244,37 @@ fun MainMenuScreen(
 
             CartoonTitleText(
                 text = stringResource(R.string.app_name).uppercase(),
-                fontSize = 44.sp,
+                fontSize = 38.sp,
                 color = CreamHighlight,
                 shadowColor = InkEspresso,
-                offsetY = 5.dp,
+                offsetY = 4.dp,
             )
 
-            // Primary actions: PLAY + DAILY
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Primary actions: PLAY + DAILY (with real escalating streak reward) + BOSS RUSH
+            val nextStreakDay = if (progress.dailyStreakDays >= 7) 1 else progress.dailyStreakDays + 1
+            val nextStreakCoins = DailyStreakCatalog.coinsForDay(nextStreakDay)
+            val rushCd = stringResource(R.string.cd_boss_rush_button)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CartoonButton(
                     onClick = onPlay,
                     fillColor = TangerinePop,
                     shadowColor = TangerineDeep,
-                    cornerRadius = 20.dp,
-                    lipHeight = 6.dp,
+                    cornerRadius = 18.dp,
+                    lipHeight = 5.dp,
+                    contentPaddingHorizontal = 16.dp,
                     modifier = Modifier
-                        .height(58.dp)
-                        .width(188.dp)
+                        .height(54.dp)
+                        .width(152.dp)
                         .testTag("menu_play_button"),
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, null, tint = CreamHighlight, modifier = Modifier.size(28.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Icon(Icons.Rounded.PlayArrow, null, tint = CreamHighlight, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.width(3.dp))
                     Text(
                         text = stringResource(R.string.action_play),
                         fontFamily = FredokaFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 21.sp,
-                        letterSpacing = 1.sp,
+                        fontSize = 20.sp,
+                        letterSpacing = 0.8.sp,
                         color = CreamHighlight,
                     )
                 }
@@ -275,31 +283,32 @@ fun MainMenuScreen(
                     onClick = onDailyChallenge,
                     fillColor = if (progress.dailyCompletedToday) CreamPanel else SunbeamGold,
                     shadowColor = if (progress.dailyCompletedToday) CreamShadow else SunbeamGoldDeep,
-                    cornerRadius = 20.dp,
-                    lipHeight = 6.dp,
+                    cornerRadius = 18.dp,
+                    lipHeight = 5.dp,
+                    contentPaddingHorizontal = 12.dp,
                     modifier = Modifier
-                        .height(58.dp)
+                        .height(54.dp)
                         .testTag("menu_daily_button"),
                 ) {
-                    Icon(Icons.Rounded.CalendarToday, null, tint = InkEspresso, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(7.dp))
+                    Icon(Icons.Rounded.CalendarToday, null, tint = InkEspresso, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
                     Column(horizontalAlignment = Alignment.Start) {
                         Text(
                             text = stringResource(R.string.action_daily),
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             color = InkEspresso,
                         )
                         Text(
                             text = if (progress.dailyCompletedToday) {
                                 stringResource(R.string.status_claimed) + if (progress.dailyStreakDays > 0) " · D${progress.dailyStreakDays}" else ""
                             } else {
-                                if (progress.dailyStreakDays > 0) "D${progress.dailyStreakDays} · +250" else stringResource(R.string.status_daily_ready)
+                                "D$nextStreakDay · +$nextStreakCoins"
                             },
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             color = if (progress.dailyCompletedToday) SageGreenDeep else TangerineDeep,
                         )
                     }
@@ -307,13 +316,12 @@ fun MainMenuScreen(
             }
 
             // Boss Rush gauntlet banner button
-            val rushCd = stringResource(R.string.cd_boss_rush_button)
             CartoonButton(
                 onClick = onBossRush,
                 fillColor = BerryCoral,
                 shadowColor = BerryCoralDeep,
                 cornerRadius = 15.dp,
-                lipHeight = 5.dp,
+                lipHeight = 4.dp,
                 contentPaddingHorizontal = 14.dp,
                 modifier = Modifier
                     .height(48.dp)

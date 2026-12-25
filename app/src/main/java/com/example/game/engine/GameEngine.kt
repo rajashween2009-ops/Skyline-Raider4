@@ -320,7 +320,7 @@ class GameEngine(
         popupCursor = 0
         flyingCoinCursor = 0
         powerUpCursor = 0
-        powerUpSpawnTimer = 8.5f
+        powerUpSpawnTimer = 4.8f
         hitStopTimer = 0f
         nextEndlessBossSec = 55f
         trailSampleTimer = 0f
@@ -880,15 +880,32 @@ class GameEngine(
 
         // Every 3rd wave spawns a coordinated tactical squad formation
         val isSquadFormation = !bossSpawned && !levelConfig.isBreather && !levelConfig.isTutorial && waveIndex % 3 == 0 && count >= 2
+        val isPincerFormation = isSquadFormation && waveIndex % 6 == 0
         if (isSquadFormation) {
-            spawnScorePopup(0f, 3.2f, 34f, if (waveIndex % 6 == 0) "PINCER SQUAD!" else "V-FORMATION!", isComboBoost = true)
+            spawnScorePopup(0f, 3.2f, 34f, if (isPincerFormation) "PINCER SQUAD!" else "V-FORMATION!", isComboBoost = true)
         }
 
         for (i in 0 until count) {
             val slot = if (count == 1) 0f else (i.toFloat() / (count - 1) * 2f - 1f)
-            val anchorX = (slot * spread + (rng.nextFloat() - 0.5f) * 2.2f).coerceIn(-8.2f, 8.2f)
+            val anchorX = when {
+                isPincerFormation -> (if (count == 3 && i == 1) 0f else if (slot < 0f) -6.8f else 6.8f)
+                isSquadFormation -> (slot * 4.4f).coerceIn(-8.2f, 8.2f)
+                else -> (slot * spread + (rng.nextFloat() - 0.5f) * 2.2f).coerceIn(-8.2f, 8.2f)
+            }
+            val formationAnchorY = when {
+                isPincerFormation -> if (count == 3 && i == 1) 3.4f else 1.7f
+                isSquadFormation -> 1.6f + kotlin.math.abs(slot) * 1.45f
+                else -> (0.5f + rng.nextFloat() * 3.6f).coerceIn(0.2f, 4.3f)
+            }
+            val formationZOffset = when {
+                isPincerFormation -> if (count == 3 && i == 1) 12f else 0f
+                isSquadFormation -> kotlin.math.abs(slot) * 10f
+                else -> i * 7f
+            }
             val roll = rng.nextFloat()
             val kind = when {
+                isSquadFormation && levelConfig.enableInterceptors && i != 1 -> EnemyKind.INTERCEPTOR
+                isSquadFormation -> EnemyKind.SCOUT
                 levelConfig.enableInterceptors && roll < 0.34f -> EnemyKind.INTERCEPTOR
                 levelConfig.enableTurrets && !bossSpawned && roll in 0.34f..0.58f -> EnemyKind.TURRET
                 else -> EnemyKind.SCOUT
@@ -910,22 +927,31 @@ class GameEngine(
                     )
                 }
                 EnemyKind.INTERCEPTOR -> {
-                    val anchorY = (1.0f + rng.nextFloat() * 3.4f).coerceIn(0.4f, 4.5f)
+                    val anchorY = if (isSquadFormation) formationAnchorY else (1.0f + rng.nextFloat() * 3.4f).coerceIn(0.4f, 4.5f)
                     val hp = (58 * hpScale).toInt()
-                    val isOvertaker = rng.nextFloat() < 0.48f
-                    val pattern = if (isOvertaker) MovePattern.OVERTAKE else if (rng.nextBoolean()) MovePattern.CIRCLE else MovePattern.SWOOP
+                    val isOvertaker = if (isSquadFormation) isPincerFormation else rng.nextFloat() < 0.48f
+                    val pattern = when {
+                        isPincerFormation -> MovePattern.FLANK
+                        isSquadFormation -> MovePattern.SWOOP
+                        isOvertaker -> MovePattern.OVERTAKE
+                        rng.nextBoolean() -> MovePattern.CIRCLE
+                        else -> MovePattern.SWOOP
+                    }
                     val flankSign = if (slot >= 0f) 1f else -1f
                     enemies.add(
                         EnemyUnit(
                             id = nextEntityId++, kind = EnemyKind.INTERCEPTOR,
                             pattern = pattern,
-                            x = if (isOvertaker) flankSign * (5.8f + rng.nextFloat() * 3.2f) else anchorX * 1.3f,
-                            y = if (isOvertaker) 0.4f + rng.nextFloat() * 2.8f else anchorY + 2.2f,
-                            z = if (isOvertaker) 1.8f + i * 2.2f else 94f + i * 6f,
+                            x = if (isOvertaker) flankSign * (5.8f + rng.nextFloat() * 2.2f) else anchorX * 1.15f,
+                            y = if (isOvertaker) anchorY else anchorY + 1.8f,
+                            z = if (isOvertaker) 2.0f + formationZOffset * 0.25f else 88f + formationZOffset,
                             anchorX = anchorX, anchorY = anchorY,
-                            hoverZ = 18f + rng.nextFloat() * 10f, bobPhase = rng.nextFloat() * 6.283f,
-                            weaveSpeed = 2.45f + rng.nextFloat() * 1.0f, weaveAmpX = 3.5f + rng.nextFloat() * 1.6f,
-                            weaveAmpY = 1.45f + rng.nextFloat() * 0.7f, hp = hp, maxHp = hp,
+                            hoverZ = if (isSquadFormation) 21f + formationZOffset * 0.4f else 18f + rng.nextFloat() * 10f,
+                            bobPhase = if (isSquadFormation) 0f else rng.nextFloat() * 6.283f,
+                            weaveSpeed = if (isSquadFormation) 1.65f else 2.45f + rng.nextFloat() * 1.0f,
+                            weaveAmpX = if (isSquadFormation) 2.1f else 3.5f + rng.nextFloat() * 1.6f,
+                            weaveAmpY = if (isSquadFormation) 0.85f else 1.45f + rng.nextFloat() * 0.7f,
+                            hp = hp, maxHp = hp,
                             fireCooldown = (1.15f + rng.nextFloat() * 0.75f) * levelConfig.enemyFireCooldownScale * aceFireScale,
                             stayDuration = 8.4f + rng.nextFloat() * 2.4f,
                             flightState = if (isOvertaker) EnemyFlightState.OVERTAKING else EnemyFlightState.APPROACHING,
@@ -939,28 +965,35 @@ class GameEngine(
                     )
                 }
                 else -> {
-                    val pattern = when ((waveIndex + i) % 5) {
-                        0 -> MovePattern.SWOOP
-                        1 -> MovePattern.CIRCLE
-                        2 -> MovePattern.WEAVE
-                        3 -> MovePattern.OVERTAKE
-                        else -> MovePattern.FLANK
+                    val pattern = when {
+                        isPincerFormation -> MovePattern.FLANK
+                        isSquadFormation -> MovePattern.SWOOP
+                        else -> when ((waveIndex + i) % 5) {
+                            0 -> MovePattern.SWOOP
+                            1 -> MovePattern.CIRCLE
+                            2 -> MovePattern.WEAVE
+                            3 -> MovePattern.OVERTAKE
+                            else -> MovePattern.FLANK
+                        }
                     }
-                    val isOvertaker = pattern == MovePattern.OVERTAKE && !levelConfig.isTutorial && waveIndex > 1
+                    val isOvertaker = !isSquadFormation && pattern == MovePattern.OVERTAKE && !levelConfig.isTutorial && waveIndex > 1
                     val resolvedPattern = if (pattern == MovePattern.OVERTAKE && !isOvertaker) MovePattern.CIRCLE else pattern
-                    val flankSign = if (i % 2 == 0) -1f else 1f
-                    val anchorY = (0.5f + rng.nextFloat() * 3.6f).coerceIn(0.2f, 4.3f)
+                    val flankSign = if (slot >= 0f) 1f else -1f
+                    val anchorY = formationAnchorY
                     val hp = (68 * hpScale).toInt()
                     enemies.add(
                         EnemyUnit(
                             id = nextEntityId++, kind = EnemyKind.SCOUT, pattern = resolvedPattern,
-                            x = if (isOvertaker) flankSign * (5.6f + rng.nextFloat() * 3.0f) else anchorX * 1.15f,
-                            y = if (isOvertaker) 0.8f + rng.nextFloat() * 2.4f else anchorY + 1.8f,
-                            z = if (isOvertaker) 2.2f + i * 2.0f else 88f + i * 7f,
+                            x = if (isOvertaker) flankSign * (5.6f + rng.nextFloat() * 3.0f) else anchorX * 1.1f,
+                            y = if (isOvertaker) 0.8f + rng.nextFloat() * 2.4f else anchorY + 1.4f,
+                            z = if (isOvertaker) 2.2f + i * 2.0f else 86f + formationZOffset,
                             anchorX = anchorX, anchorY = anchorY,
-                            hoverZ = 20f + rng.nextFloat() * 14f, bobPhase = rng.nextFloat() * 6.283f,
-                            weaveSpeed = 1.55f + rng.nextFloat() * 0.85f, weaveAmpX = 1.9f + rng.nextFloat() * 1.6f,
-                            weaveAmpY = 0.7f + rng.nextFloat() * 0.7f, hp = hp, maxHp = hp,
+                            hoverZ = if (isSquadFormation) 22f + formationZOffset * 0.35f else 20f + rng.nextFloat() * 14f,
+                            bobPhase = if (isSquadFormation) 0f else rng.nextFloat() * 6.283f,
+                            weaveSpeed = if (isSquadFormation) 1.65f else 1.55f + rng.nextFloat() * 0.85f,
+                            weaveAmpX = if (isSquadFormation) 1.9f else 1.9f + rng.nextFloat() * 1.6f,
+                            weaveAmpY = if (isSquadFormation) 0.65f else 0.7f + rng.nextFloat() * 0.7f,
+                            hp = hp, maxHp = hp,
                             fireCooldown = (1.65f + rng.nextFloat() * 1.1f) * levelConfig.enemyFireCooldownScale * aceFireScale,
                             stayDuration = 10.5f + rng.nextFloat() * 3.0f,
                             flightState = if (isOvertaker) EnemyFlightState.OVERTAKING else EnemyFlightState.APPROACHING,
@@ -1186,9 +1219,9 @@ class GameEngine(
                         targetX = sin(e.bobPhase) * e.weaveAmpX
                         targetY = e.anchorY + cos(e.bobPhase * 1.6f) * e.weaveAmpY
                         targetZ = e.hoverZ
-                        e.weakSpotPhase += dt * (1.35f + levelConfig.world.index * 0.12f)
-                        e.weakSpotOffsetX = sin(e.weakSpotPhase * 1.4f) * 2.55f
-                        e.weakSpotOffsetY = cos(e.weakSpotPhase * 2.1f) * 0.62f
+                        e.weakSpotPhase += dt * (1.25f + levelConfig.world.index * 0.12f)
+                        e.weakSpotOffsetX = sin(e.weakSpotPhase * 1.35f) * 2.15f
+                        e.weakSpotOffsetY = cos(e.weakSpotPhase * 2.0f) * 0.55f
                         e.weakSpotActive = true
                     }
                     else -> {
@@ -1239,9 +1272,10 @@ class GameEngine(
             e.telegraphCharge = 0f
         }
         if (e.fireCooldown <= 0f) {
+            val aceFireScale = if (levelConfig.isAceMode) ACE_FIRE_CADENCE_SCALE else 1f
             if (e.kind == EnemyKind.MINI_BOSS) {
                 fireBossVolley(e)
-                e.fireCooldown = (1.55f - levelConfig.world.index * 0.16f).coerceAtLeast(1.05f)
+                e.fireCooldown = ((1.55f - levelConfig.world.index * 0.16f).coerceAtLeast(1.05f)) * aceFireScale
             } else {
                 val dualBurst = levelConfig.world.index > 0 || levelConfig.worldLevelNumber >= 5 || levelConfig.isDailyChallenge
                 if (dualBurst && e.kind == EnemyKind.INTERCEPTOR) {
@@ -1255,7 +1289,7 @@ class GameEngine(
                     EnemyKind.TURRET -> 1.95f + rng.nextFloat() * 0.85f
                     else -> 2.05f + rng.nextFloat() * 1.1f
                 }
-                e.fireCooldown = baseCd * levelConfig.enemyFireCooldownScale
+                e.fireCooldown = baseCd * levelConfig.enemyFireCooldownScale * aceFireScale
             }
             e.telegraphCharge = 0f
             e.chargeSoundPlayed = false
@@ -1311,8 +1345,22 @@ class GameEngine(
         val startX = player.droneX + wingOffset * cosB
         val startY = player.droneY + wingOffset * sinB - 0.1f
         val startZ = player.droneZ + 0.85f
-        val dx = target.x - startX
-        val dy = target.y - startY
+        var aimTargetX = target.x
+        var aimTargetY = target.y
+        if (target.weakSpotActive) {
+            val wsX = target.x + target.weakSpotOffsetX
+            val wsY = target.y + target.weakSpotOffsetY
+            val reticleX = (player.droneX - player.camX) / AIM_CONVERGE_Z + player.aimX * 0.42f
+            val reticleY = (player.droneY - player.camY) / AIM_CONVERGE_Z + player.aimY * 0.25f
+            val wsProjX = (wsX - player.camX) / target.z
+            val wsProjY = (wsY - player.camY) / target.z
+            if (hypot(reticleX - wsProjX, reticleY - wsProjY) <= 0.22f) {
+                aimTargetX = wsX
+                aimTargetY = wsY
+            }
+        }
+        val dx = aimTargetX - startX
+        val dy = aimTargetY - startY
         val dz = target.z - startZ
         val len = max(0.01f, sqrt(dx * dx + dy * dy + dz * dz))
         val speed = 138f
@@ -1435,7 +1483,7 @@ class GameEngine(
                     val hitR = e.radius + 0.95f
                     if (abs(dz) < 4.6f && dx * dx + dy * dy <= hitR * hitR) {
                         val isWeakSpotCrit = e.weakSpotActive &&
-                            hypot(p.x - (e.x + e.weakSpotOffsetX), p.y - (e.y + e.weakSpotOffsetY)) <= 2.05f
+                            hypot(p.x - (e.x + e.weakSpotOffsetX), p.y - (e.y + e.weakSpotOffsetY)) <= 2.25f
                         val finalDmg = if (isWeakSpotCrit) (p.damage * 2.2f).toInt() else p.damage
                         e.hp -= finalDmg
                         e.hitFlash = 1f
