@@ -98,14 +98,14 @@ class SkylineRaiderTest {
         val store = LevelProgressStore(InMemoryProgressStorage())
         assertFalse(store.buyUpgrade(UpgradeType.ARMOUR)) // 0 coins
 
-        store.addCoins(2000)
-        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 2 (-100)
-        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 3 (-220)
-        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 4 (-400)
-        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 5 (-650)
+        store.addCoins(250_000)
+        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 2 (-5,000)
+        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 3 (-18,000)
+        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 4 (-55,000)
+        assertTrue(store.buyUpgrade(UpgradeType.ARMOUR)) // Lv 5 (-150,000)
         assertFalse(store.buyUpgrade(UpgradeType.ARMOUR)) // maxed!
         assertNull(DroneUpgrades.nextCost(5))
-        assertEquals(2000 - (100 + 220 + 400 + 650), store.getCoins())
+        assertEquals(250_000 - (5_000 + 18_000 + 55_000 + 150_000), store.getCoins())
 
         val upgrades = store.getUpgrades()
         assertEquals(5, upgrades.armourLevel)
@@ -124,15 +124,15 @@ class SkylineRaiderTest {
         assertEquals("vanguard", store.getSelectedSkinId())
         assertFalse(store.buyOrEquipSkin("solar_viper")) // insufficient coins
 
-        store.addCoins(500)
+        store.addCoins(50_000)
         assertTrue(store.buyOrEquipSkin("solar_viper"))
         assertEquals("solar_viper", store.getSelectedSkinId())
-        assertEquals(250, store.getCoins())
+        assertEquals(25_000, store.getCoins())
 
         // Re-equipping owned skin does not charge again
         assertTrue(store.buyOrEquipSkin("vanguard"))
         assertTrue(store.buyOrEquipSkin("solar_viper"))
-        assertEquals(250, store.getCoins())
+        assertEquals(25_000, store.getCoins())
     }
 
     @Test
@@ -466,7 +466,8 @@ class SkylineRaiderTest {
 
         val store = LevelProgressStore(InMemoryProgressStorage())
         val baseStats = store.snapshot().effectiveStats
-        store.addCoins(2000)
+        assertTrue("Top drone model must cost at least 500,000 coins", DroneSkinCatalog.getById("crimson_apex").costCoins >= 500_000)
+        store.addCoins(600_000)
         assertTrue(store.buyOrEquipSkin("crimson_apex"))
         val apexStats = store.snapshot().effectiveStats
         assertEquals(baseStats.maxHp + 105, apexStats.maxHp)
@@ -479,7 +480,7 @@ class SkylineRaiderTest {
     @Test
     fun `all five upgrade types persist max at 5 and affect effectiveStats`() {
         val store = LevelProgressStore(InMemoryProgressStorage())
-        store.addCoins(10000)
+        store.addCoins(1_200_000)
         for (type in UpgradeType.entries) {
             repeat(4) { assertTrue("Should buy $type upgrade", store.buyUpgrade(type)) }
             assertFalse("$type should be maxed at 5", store.buyUpgrade(type))
@@ -849,6 +850,55 @@ class SkylineRaiderTest {
         val snap = reloaded.snapshot()
         assertTrue(WorldId.NEON_CITY in snap.ownedSceneryWorlds)
         assertEquals(WorldId.NEON_CITY, snap.selectedScenery)
+    }
+
+    @Test
+    fun `skill tree has at least 200 unique level-scaled skills and charges coins for tier 4 plus`() {
+        val tree = com.example.game.data.RpgCatalog.SKILL_TREE
+        assertTrue("Expected at least 200 skills, got ${tree.size}", tree.size >= 200)
+        assertEquals("All skill IDs must be unique", tree.size, tree.map { it.id }.toSet().size)
+
+        // Verify strictly increasing coin cost from T4..T70
+        for (branch in com.example.game.data.SkillBranch.entries) {
+            val tiered = tree.filter { it.branch == branch && it.tier >= 4 }.sortedBy { it.tier }
+            for (i in 1 until tiered.size) {
+                assertTrue(
+                    "${tiered[i].id} cost should exceed ${tiered[i - 1].id}",
+                    tiered[i].coinCost > tiered[i - 1].coinCost,
+                )
+            }
+        }
+
+        // Verify T4 skill charges both SP and coins
+        val store = LevelProgressStore(InMemoryProgressStorage())
+        store.addXp(5_000) // enough SP for T1..T4+
+        assertTrue(store.unlockSkill("striker_rapid"))
+        assertTrue(store.unlockSkill("striker_core"))
+        assertTrue(store.unlockSkill("striker_bounty"))
+        val t4 = com.example.game.data.RpgCatalog.skillById("striker_t4")!!
+        assertTrue(t4.coinCost > 0)
+        assertFalse("T4 skill requires coins", store.unlockSkill("striker_t4"))
+        store.addCoins(t4.coinCost)
+        assertTrue("T4 skill unlocks when SP and coins suffice", store.unlockSkill("striker_t4"))
+        assertEquals(0, store.getCoins())
+    }
+
+    @Test
+    fun `achievement catalog has 300 unique escalating achievements across all tracks`() {
+        val all = com.example.game.data.AchievementCatalog.ALL
+        assertEquals("Expected 300 achievements", 300, all.size)
+        assertEquals("All achievement IDs must be unique", 300, all.map { it.id }.toSet().size)
+
+        // Confirm every generated tier track strictly increases target difficulty & reward coins
+        for (prefix in listOf("stars_tier_", "combo_tier_", "boss_tier_", "endless_tier_", "skills_tier_", "upgrade_sum_", "mastery_rank_")) {
+            val track = all.filter { it.id.startsWith(prefix) }
+                .sortedBy { it.id.removePrefix(prefix).toInt() }
+            assertTrue("Track $prefix should be populated", track.size >= 20)
+            for (i in 1 until track.size) {
+                assertTrue("${track[i].id} target must exceed ${track[i - 1].id}", track[i].target > track[i - 1].target)
+                assertTrue("${track[i].id} coins must exceed ${track[i - 1].id}", track[i].rewardCoins > track[i - 1].rewardCoins)
+            }
+        }
     }
 }
 

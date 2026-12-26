@@ -43,7 +43,7 @@ data class DroneUpgrades(
 
     companion object {
         const val MAX_LEVEL = 5
-        val COSTS = intArrayOf(100, 220, 400, 650)
+        val COSTS = intArrayOf(5_000, 18_000, 55_000, 150_000)
 
         fun nextCost(currentLevel: Int): Int? {
             if (currentLevel >= MAX_LEVEL) return null
@@ -370,6 +370,7 @@ class LevelProgressStore(
         if (skill.prerequisiteId != null && skill.prerequisiteId !in unlocked) return false
         val info = getPilotLevelInfo()
         if (info.skillPointsAvailable <= 0) return false
+        if (skill.coinCost > 0 && !spendCoins(skill.coinCost)) return false
         val updated = (unlocked + skill.id).joinToString(",")
         storage.putString(KEY_UNLOCKED_SKILLS, updated)
         return true
@@ -494,6 +495,7 @@ class LevelProgressStore(
     fun evaluateAchievements(): List<AchievementStatus> {
         val up = getUpgrades()
         val maxUp = maxOf(up.armourLevel, up.firepowerLevel, up.boostLevel, up.fireRateLevel, up.handlingLevel)
+        val totalUp = up.armourLevel + up.firepowerLevel + up.boostLevel + up.fireRateLevel + up.handlingLevel
         return AchievementCatalog.evaluateAll(
             totalStars = getTotalStars(),
             ownedDroneCount = getOwnedSkinIds().size,
@@ -502,6 +504,8 @@ class LevelProgressStore(
             bossesDefeated = getBossesDefeated(),
             bestEndlessSeconds = getEndlessBestSecondsOverall(),
             claimedIds = getClaimedAchievementIds(),
+            unlockedSkillsCount = getUnlockedSkillIds().size,
+            totalUpgradeLevels = totalUp,
         )
     }
 

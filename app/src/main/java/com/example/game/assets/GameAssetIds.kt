@@ -16,10 +16,10 @@ enum class WorldId(
     val sceneryTagline: String,
 ) {
     DESERT_CANYON(0, "DESERT CANYON", "DESERT", 0, 1, 10, 0, "Sunlit mesa canyon"),
-    NEON_CITY(1, "NEON CITY", "NEON", 12, 11, 20, 350, "Cyberpunk skyline night"),
-    SNOWY_MOUNTAINS(2, "SNOW LAND", "SNOW", 28, 21, 30, 550, "Glacial alpine peaks"),
-    ROADWAYS(3, "SKY ROADWAYS", "ROADS", 44, 31, 40, 750, "Elevated cloud highways"),
-    SPACE(4, "DEEP SPACE", "SPACE", 60, 41, 50, 1000, "Deep orbital nebula"),
+    NEON_CITY(1, "NEON CITY", "NEON", 12, 11, 20, 40_000, "Cyberpunk skyline night"),
+    SNOWY_MOUNTAINS(2, "SNOW LAND", "SNOW", 28, 21, 30, 90_000, "Glacial alpine peaks"),
+    ROADWAYS(3, "SKY ROADWAYS", "ROADS", 44, 31, 40, 160_000, "Elevated cloud highways"),
+    SPACE(4, "DEEP SPACE", "SPACE", 60, 41, 50, 250_000, "Deep orbital nebula"),
 }
 
 /**
@@ -288,7 +288,7 @@ object DroneSkinCatalog {
         DroneSkin(
             id = "solar_viper",
             name = "Solar Viper",
-            costCoins = 250,
+            costCoins = 25_000,
             podColor = Color(0xFF3C2512),
             laserColor = Color(0xFFFFB74D),
             reticleColor = Color(0xFFFFC845),
@@ -305,7 +305,7 @@ object DroneSkinCatalog {
         DroneSkin(
             id = "neon_phantom",
             name = "Neon Phantom",
-            costCoins = 450,
+            costCoins = 75_000,
             podColor = Color(0xFF261438),
             laserColor = Color(0xFFFF40C8),
             reticleColor = Color(0xFFFF5CE1),
@@ -322,7 +322,7 @@ object DroneSkinCatalog {
         DroneSkin(
             id = "frost_edge",
             name = "Frost Edge",
-            costCoins = 600,
+            costCoins = 150_000,
             podColor = Color(0xFF2B4358),
             laserColor = Color(0xFFA8F1FF),
             reticleColor = Color(0xFFE0FAFF),
@@ -339,7 +339,7 @@ object DroneSkinCatalog {
         DroneSkin(
             id = "venom_pulse",
             name = "Venom Pulse",
-            costCoins = 800,
+            costCoins = 300_000,
             podColor = Color(0xFF15291E),
             laserColor = Color(0xFF4BE38D),
             reticleColor = Color(0xFF69F0A6),
@@ -356,7 +356,7 @@ object DroneSkinCatalog {
         DroneSkin(
             id = "crimson_apex",
             name = "Crimson Apex",
-            costCoins = 1100,
+            costCoins = 500_000,
             podColor = Color(0xFF3D1418),
             laserColor = Color(0xFFFF5C59),
             reticleColor = Color(0xFFFF7A6B),

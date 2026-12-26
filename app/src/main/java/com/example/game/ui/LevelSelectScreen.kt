@@ -271,7 +271,7 @@ fun LevelSelectScreen(
                     CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
                         Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(16.dp))
                         Text(
-                            text = "${progress.coins}",
+                            text = formatCoins(progress.coins),
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,

@@ -8,13 +8,38 @@ enum class SkillBranch(val label: String) {
     ACE("Ace"),
 }
 
+enum class SkillStatType {
+    RAPID_LEGACY,
+    CORE_LEGACY,
+    BOUNTY_LEGACY,
+    FRAME_LEGACY,
+    NANO_LEGACY,
+    SHIELD_LEGACY,
+    AFTERBURNER_LEGACY,
+    VENT_LEGACY,
+    MAGNET_LEGACY,
+    DAMAGE,
+    FIRE_RATE,
+    BOUNTY,
+    MAX_HP,
+    HP_REGEN,
+    DAMAGE_RESIST,
+    BOOST_DUR,
+    BOOST_CD,
+    AGILITY,
+    LOCK_ASSIST,
+}
+
 data class SkillNode(
     val id: String,
     val branch: SkillBranch,
-    val tier: Int, // 1..3
+    val tier: Int, // 1..70 per branch (210 skills total)
     val name: String,
     val effectText: String,
     val prerequisiteId: String? = null,
+    val coinCost: Int = 0,
+    val statType: SkillStatType = SkillStatType.DAMAGE,
+    val statValue: Float = 0f,
 )
 
 enum class GearSlot(val label: String) {
@@ -98,21 +123,116 @@ object RpgCatalog {
     const val STARTER_WEAPON_ID = "wpn_pulse"
     const val STARTER_WINGS_ID = "wing_scout"
     const val STARTER_CORE_ID = "core_basic"
+    const val MAX_PILOT_LEVEL = 250
+    const val SKILLS_PER_BRANCH = 70 // 3 * 70 = 210 distinct skills
 
-    val SKILL_TREE: List<SkillNode> = listOf(
-        // Striker (Offense)
-        SkillNode("striker_rapid", SkillBranch.STRIKER, 1, "Rapid Bolts", "+15% fire rate"),
-        SkillNode("striker_core", SkillBranch.STRIKER, 2, "Overcharge", "+22% bolt damage", "striker_rapid"),
-        SkillNode("striker_bounty", SkillBranch.STRIKER, 3, "Bounty Hunter", "+25% coins & XP", "striker_core"),
-        // Guardian (Defense)
-        SkillNode("guard_frame", SkillBranch.GUARDIAN, 1, "Alloy Frame", "+25 max hull HP"),
-        SkillNode("guard_nano", SkillBranch.GUARDIAN, 2, "Nano Repair", "Slowly repairs hull", "guard_frame"),
-        SkillNode("guard_shield", SkillBranch.GUARDIAN, 3, "Shield Buffer", "-18% damage taken", "guard_nano"),
-        // Ace (Flight / Boost)
-        SkillNode("ace_afterburner", SkillBranch.ACE, 1, "Afterburner", "+25% boost duration"),
-        SkillNode("ace_vent", SkillBranch.ACE, 2, "Quick Vent", "-22% boost cooldown", "ace_afterburner"),
-        SkillNode("ace_magnet", SkillBranch.ACE, 3, "Smart Lock", "Wider lock & sharper turn", "ace_vent"),
+    /**
+     * Level-scaled coin cost for a skill tier:
+     * T1–T3 core skills cost 0 coins (1 SP each); T4–T70 escalate steeply up to 750,000 coins.
+     */
+    fun skillCoinCostForTier(tier: Int): Int {
+        if (tier <= 3) return 0
+        val step = tier - 3 // 1..67
+        return ((2_000 + step * step * 140 + step * 1_650) / 500) * 500
+    }
+
+    private val STRIKER_PREFIXES = listOf(
+        "Solar", "Plasma", "Hyper", "Ion", "Vortex", "Thermal", "Pulse", "Nova", "Fusion", "Apex",
+        "Crimson", "Radiant", "Photon", "Arc", "Comet", "Rail", "Vector", "Volt", "Meteor", "Blaze",
+        "Titan", "Omega", "Quantum", "Nitro", "Stellar", "Fury", "Magnetar", "Pulsefire", "Obsidian", "Zenith",
     )
+    private val STRIKER_NOUNS = listOf(
+        "Salvo", "Lance", "Core", "Bolts", "Barrage", "Breaker", "Focus", "Edge", "Trigger", "Payload",
+        "Array", "Driver", "Capacitor", "Overload", "Cannon", "Striker", "Coil", "Shredder", "Ignitor", "Chamber",
+    )
+
+    private val GUARDIAN_PREFIXES = listOf(
+        "Alloy", "Titanium", "Carbon", "Aegis", "Bastion", "Crystal", "Kinetic", "Fortress", "Reactive", "Sentinel",
+        "Nano", "Diamond", "Ceramic", "Ironclad", "Reflective", "Shielded", "Hardened", "Bulwark", "Adamant", "Steel",
+        "Prism", "Obsidian", "Magnetic", "Gilded", "Vanguard", "Stalwart", "Phoenix", "Horizon", "Citadel", "Immortal",
+    )
+    private val GUARDIAN_NOUNS = listOf(
+        "Hull", "Plate", "Weave", "Frame", "Barrier", "Shell", "Mesh", "Matrix", "Buffer", "Core",
+        "Suture", "Carapace", "Deflector", "Bulkhead", "Patcher", "Mantle", "Ribs", "Aegis", "Reinforce", "Skin",
+    )
+
+    private val ACE_PREFIXES = listOf(
+        "Glide", "Aero", "Drift", "Mach", "Turbo", "Jet", "Sky", "Sonic", "Falcon", "Tempest",
+        "Stratos", "Cyclone", "Zephyr", "Slipstream", "Vector", "Thrust", "Flash", "Mirage", "Kestrel", "Valkyrie",
+        "Comet", "Nebula", "Rift", "Gale", "Hawk", "Swift", "Pulse", "Apex", "Astro", "Hyper",
+    )
+    private val ACE_NOUNS = listOf(
+        "Vanes", "Thruster", "Fins", "Intake", "Nozzle", "Rudder", "Sweeps", "Trim", "Turbine", "Booster",
+        "Roll", "Gyro", "Bank", "Vent", "Stabilizer", "Spoiler", "Track", "Aileron", "Sight", "Vector",
+    )
+
+    val SKILL_TREE: List<SkillNode> = buildSkillTree()
+
+    private val SKILL_BY_ID: Map<String, SkillNode> = SKILL_TREE.associateBy { it.id }
+
+    private fun buildSkillTree(): List<SkillNode> {
+        val list = ArrayList<SkillNode>(SKILLS_PER_BRANCH * 3)
+
+        // Core Tier 1–3 starter skills (free in coins, 1 SP each, preserves starter balance & tests)
+        list.add(SkillNode("striker_rapid", SkillBranch.STRIKER, 1, "Rapid Bolts", "+15% fire rate", null, 0, SkillStatType.RAPID_LEGACY, 0.15f))
+        list.add(SkillNode("striker_core", SkillBranch.STRIKER, 2, "Overcharge", "+22% bolt damage", "striker_rapid", 0, SkillStatType.CORE_LEGACY, 0.22f))
+        list.add(SkillNode("striker_bounty", SkillBranch.STRIKER, 3, "Bounty Hunter", "+25% coins & XP", "striker_core", 0, SkillStatType.BOUNTY_LEGACY, 0.25f))
+
+        list.add(SkillNode("guard_frame", SkillBranch.GUARDIAN, 1, "Alloy Frame", "+25 max hull HP", null, 0, SkillStatType.FRAME_LEGACY, 25f))
+        list.add(SkillNode("guard_nano", SkillBranch.GUARDIAN, 2, "Nano Repair", "Slowly repairs hull", "guard_frame", 0, SkillStatType.NANO_LEGACY, 2.2f))
+        list.add(SkillNode("guard_shield", SkillBranch.GUARDIAN, 3, "Shield Buffer", "-18% damage taken", "guard_nano", 0, SkillStatType.SHIELD_LEGACY, 0.18f))
+
+        list.add(SkillNode("ace_afterburner", SkillBranch.ACE, 1, "Afterburner", "+25% boost duration", null, 0, SkillStatType.AFTERBURNER_LEGACY, 0.25f))
+        list.add(SkillNode("ace_vent", SkillBranch.ACE, 2, "Quick Vent", "-22% boost cooldown", "ace_afterburner", 0, SkillStatType.VENT_LEGACY, 0.22f))
+        list.add(SkillNode("ace_magnet", SkillBranch.ACE, 3, "Smart Lock", "Wider lock & sharper turn", "ace_vent", 0, SkillStatType.MAGNET_LEGACY, 0.045f))
+
+        // Build Tiers 4..70 for each branch (67 * 3 = 201 additional skills -> 210 total!)
+        var prevStriker = "striker_bounty"
+        var prevGuardian = "guard_shield"
+        var prevAce = "ace_magnet"
+
+        for (tier in 4..SKILLS_PER_BRANCH) {
+            val idx = tier - 4
+            val cost = skillCoinCostForTier(tier)
+            val tierScale = 1 + (tier / 12)
+
+            // Striker skill
+            val sId = "striker_t$tier"
+            val sName = "${STRIKER_PREFIXES[idx % STRIKER_PREFIXES.size]} ${STRIKER_NOUNS[(idx * 3 + tier / 7) % STRIKER_NOUNS.size]}"
+            val (sType, sVal, sEffect) = when (idx % 3) {
+                0 -> Triple(SkillStatType.DAMAGE, (2 + tierScale).toFloat(), "+${2 + tierScale} bolt DMG")
+                1 -> Triple(SkillStatType.FIRE_RATE, 0.012f, "+1.2% fire rate")
+                else -> Triple(SkillStatType.BOUNTY, 0.04f, "+4% coins & XP")
+            }
+            list.add(SkillNode(sId, SkillBranch.STRIKER, tier, sName, sEffect, prevStriker, cost, sType, sVal))
+            prevStriker = sId
+
+            // Guardian skill
+            val gId = "guard_t$tier"
+            val gName = "${GUARDIAN_PREFIXES[idx % GUARDIAN_PREFIXES.size]} ${GUARDIAN_NOUNS[(idx * 3 + tier / 7) % GUARDIAN_NOUNS.size]}"
+            val (gType, gVal, gEffect) = when (idx % 3) {
+                0 -> Triple(SkillStatType.MAX_HP, (10 + tierScale * 4).toFloat(), "+${10 + tierScale * 4} max hull HP")
+                1 -> Triple(SkillStatType.HP_REGEN, 0.25f, "+0.25 HP/s repair")
+                else -> Triple(SkillStatType.DAMAGE_RESIST, 0.008f, "-0.8% dmg taken")
+            }
+            list.add(SkillNode(gId, SkillBranch.GUARDIAN, tier, gName, gEffect, prevGuardian, cost, gType, gVal))
+            prevGuardian = gId
+
+            // Ace skill
+            val aId = "ace_t$tier"
+            val aName = "${ACE_PREFIXES[idx % ACE_PREFIXES.size]} ${ACE_NOUNS[(idx * 3 + tier / 7) % ACE_NOUNS.size]}"
+            val (aType, aVal, aEffect) = when (idx % 4) {
+                0 -> Triple(SkillStatType.BOOST_DUR, 0.12f, "+0.12s boost dur")
+                1 -> Triple(SkillStatType.BOOST_CD, 0.01f, "-1% boost cooldown")
+                2 -> Triple(SkillStatType.AGILITY, 0.015f, "+1.5% turn agility")
+                else -> Triple(SkillStatType.LOCK_ASSIST, 0.002f, "Wider auto-lock")
+            }
+            list.add(SkillNode(aId, SkillBranch.ACE, tier, aName, aEffect, prevAce, cost, aType, aVal))
+            prevAce = aId
+        }
+
+        return list
+    }
 
     val ALL_GEAR: List<GearItem> = listOf(
         // Weapons
@@ -135,7 +255,7 @@ object RpgCatalog {
 
     val STARTER_GEAR_IDS: Set<String> = setOf(STARTER_WEAPON_ID, STARTER_WINGS_ID, STARTER_CORE_ID)
 
-    fun skillById(id: String): SkillNode? = SKILL_TREE.firstOrNull { it.id == id }
+    fun skillById(id: String): SkillNode? = SKILL_BY_ID[id]
 
     fun gearById(id: String): GearItem? = ALL_GEAR.firstOrNull { it.id == id }
 
@@ -146,7 +266,7 @@ object RpgCatalog {
     fun computePilotLevel(totalXp: Int, unlockedSkillCount: Int): PilotLevelInfo {
         var remaining = totalXp.coerceAtLeast(0)
         var lvl = 1
-        while (remaining >= xpRequiredForLevel(lvl) && lvl < 50) {
+        while (remaining >= xpRequiredForLevel(lvl) && lvl < MAX_PILOT_LEVEL) {
             remaining -= xpRequiredForLevel(lvl)
             lvl++
         }
@@ -183,6 +303,7 @@ object RpgCatalog {
         var xpMult = 1f + core.xpBonusPct
         var coinMult = 1f + core.coinBonusPct
 
+        // Apply starter T1–T3 skills first so percentage multipliers stay predictable
         if ("striker_rapid" in unlockedSkillIds) fireScale *= 0.85f
         if ("striker_core" in unlockedSkillIds) damage = (damage * 1.22f).toInt()
         if ("striker_bounty" in unlockedSkillIds) {
@@ -192,29 +313,50 @@ object RpgCatalog {
         if ("guard_frame" in unlockedSkillIds) maxHp += 25
         if ("guard_nano" in unlockedSkillIds) regen += 2.2f
         if ("guard_shield" in unlockedSkillIds) {
-            dmgTakenScale = 0.82f
-            graceBonus = 0.22f
+            dmgTakenScale *= 0.82f
+            graceBonus += 0.22f
         }
         if ("ace_afterburner" in unlockedSkillIds) boostDur *= 1.25f
         if ("ace_vent" in unlockedSkillIds) boostCd *= 0.78f
         if ("ace_magnet" in unlockedSkillIds) {
-            lockBonus = 0.045f
+            lockBonus += 0.045f
             agility *= 1.22f
         }
 
+        // Apply T4–T70 tiered skill bonuses
+        for (id in unlockedSkillIds) {
+            val node = SKILL_BY_ID[id] ?: continue
+            when (node.statType) {
+                SkillStatType.DAMAGE -> damage += node.statValue.toInt()
+                SkillStatType.FIRE_RATE -> fireScale *= (1f - node.statValue)
+                SkillStatType.BOUNTY -> {
+                    xpMult += node.statValue
+                    coinMult += node.statValue
+                }
+                SkillStatType.MAX_HP -> maxHp += node.statValue.toInt()
+                SkillStatType.HP_REGEN -> regen += node.statValue
+                SkillStatType.DAMAGE_RESIST -> dmgTakenScale *= (1f - node.statValue)
+                SkillStatType.BOOST_DUR -> boostDur += node.statValue
+                SkillStatType.BOOST_CD -> boostCd *= (1f - node.statValue)
+                SkillStatType.AGILITY -> agility += node.statValue
+                SkillStatType.LOCK_ASSIST -> lockBonus += node.statValue
+                else -> Unit // Legacy T1–T3 already applied above
+            }
+        }
+
         return EffectiveDroneStats(
-            maxHp = maxHp.coerceAtLeast(100),
-            boltDamage = damage.coerceAtLeast(12),
-            fireIntervalScale = fireScale.coerceIn(0.42f, 1.1f),
-            boostDuration = boostDur.coerceIn(2.0f, 9.5f),
-            boostCooldown = boostCd.coerceIn(2.0f, 6.5f),
-            hpRegenPerSec = regen,
-            damageTakenScale = dmgTakenScale,
-            damageGraceBonus = graceBonus,
-            lockAssistBonus = lockBonus,
-            agilityScale = agility.coerceIn(0.9f, 2.0f),
-            xpMultiplier = xpMult,
-            coinMultiplier = coinMult,
+            maxHp = maxHp.coerceIn(100, 2500),
+            boltDamage = damage.coerceIn(12, 320),
+            fireIntervalScale = fireScale.coerceIn(0.28f, 1.1f),
+            boostDuration = boostDur.coerceIn(2.0f, 14.0f),
+            boostCooldown = boostCd.coerceIn(1.4f, 6.5f),
+            hpRegenPerSec = regen.coerceIn(0f, 25f),
+            damageTakenScale = dmgTakenScale.coerceIn(0.35f, 1.0f),
+            damageGraceBonus = graceBonus.coerceIn(0f, 0.85f),
+            lockAssistBonus = lockBonus.coerceIn(0f, 0.14f),
+            agilityScale = agility.coerceIn(0.9f, 2.5f),
+            xpMultiplier = xpMult.coerceIn(1f, 5.0f),
+            coinMultiplier = coinMult.coerceIn(1f, 5.0f),
         )
     }
 

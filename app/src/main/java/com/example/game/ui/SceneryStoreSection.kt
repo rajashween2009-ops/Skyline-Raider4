@@ -257,11 +257,12 @@ private fun SceneryStoreCard(
                         Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "${world.sceneryCostCoins}",
+                            text = formatCoins(world.sceneryCostCoins),
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             color = InkEspresso,
+                            maxLines = 1,
                         )
                     }
                 }

@@ -361,3 +361,9 @@ fun CartoonChip(
         )
     }
 }
+
+/**
+ * Formats large coin amounts with comma separators (e.g. 500000 -> "500,000").
+ */
+internal fun formatCoins(amount: Int): String =
+    String.format(java.util.Locale.US, "%,d", amount)

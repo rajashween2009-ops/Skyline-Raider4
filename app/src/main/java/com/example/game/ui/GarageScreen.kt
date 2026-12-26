@@ -161,7 +161,7 @@ fun GarageScreen(
                 CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
                     Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(18.dp))
                     Text(
-                        text = "${progress.coins}",
+                        text = formatCoins(progress.coins),
                         fontFamily = FredokaFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
@@ -228,9 +228,10 @@ fun GarageScreen(
                     coins = progress.coins,
                     onBuyUpgrade = onBuyUpgrade,
                 )
-                1 -> SkillsContent(
+                1 -> SkillsStoreContent(
                     pilot = pilot,
                     unlockedIds = progress.unlockedSkillIds,
+                    coins = progress.coins,
                     onUnlockSkill = onUnlockSkill,
                 )
                 2 -> GearContent(
@@ -251,7 +252,7 @@ fun GarageScreen(
                     coins = progress.coins,
                     onBuyOrSelect = onBuyOrSelectScenery,
                 )
-                else -> AchievementsContent(
+                else -> AchievementsStoreContent(
                     achievements = progress.achievements,
                     onClaim = onClaimAchievement,
                 )
@@ -499,7 +500,14 @@ private fun UpgradeCard(
                 } else {
                     Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(15.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text("$nextCost", fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = InkEspresso)
+                    Text(
+                        text = formatCoins(nextCost),
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = InkEspresso,
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -1087,7 +1095,14 @@ private fun SkinCard(
                     else -> {
                         Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("${skin.costCoins}", fontFamily = FredokaFontFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = InkEspresso)
+                        Text(
+                            text = formatCoins(skin.costCoins),
+                            fontFamily = FredokaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp,
+                            color = InkEspresso,
+                            maxLines = 1,
+                        )
                     }
                 }
             }

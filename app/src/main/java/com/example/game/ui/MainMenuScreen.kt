@@ -193,7 +193,7 @@ fun MainMenuScreen(
             CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
                 Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(19.dp))
                 Text(
-                    text = "${progress.coins}",
+                    text = formatCoins(progress.coins),
                     fontFamily = FredokaFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 14.sp,
@@ -665,7 +665,7 @@ private fun SceneryPickerOverlay(
                         CartoonChip(fillColor = SunbeamGold, shadowColor = SunbeamGoldDeep) {
                             Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(16.dp))
                             Text(
-                                text = "${progress.coins}",
+                                text = formatCoins(progress.coins),
                                 fontFamily = FredokaFontFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
@@ -845,7 +845,7 @@ private fun SceneryCard(
                         Icon(Icons.Rounded.MonetizationOn, null, tint = InkEspresso, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(3.dp))
                         Text(
-                            text = "${world.sceneryCostCoins}",
+                            text = formatCoins(world.sceneryCostCoins),
                             fontFamily = FredokaFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
