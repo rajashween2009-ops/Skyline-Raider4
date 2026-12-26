@@ -1175,7 +1175,7 @@ private fun CartoonResultCard(
                 }
             }
 
-            if ((isVictory || isEndlessEnd || (hud.isBossRush && hud.phase == GamePhase.GAME_OVER)) && (stars.coinsEarnedTotal > 0 || stars.xpEarnedTotal > 0 || stars.isNewBestScore || stars.leveledUp || stars.droppedGearLabel.isNotBlank())) {
+            if ((isVictory || hud.phase == GamePhase.GAME_OVER) && (stars.coinsEarnedTotal > 0 || stars.xpEarnedTotal > 0 || stars.isNewBestScore || stars.leveledUp || stars.droppedGearLabel.isNotBlank())) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,

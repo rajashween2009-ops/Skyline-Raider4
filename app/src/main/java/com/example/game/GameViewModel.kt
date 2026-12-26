@@ -375,15 +375,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        if (engine.phase == GamePhase.GAME_OVER && engine.levelConfig.isEndless && !completionRecordedForRun) {
+        if (engine.phase == GamePhase.GAME_OVER && !completionRecordedForRun) {
             completionRecordedForRun = true
-            handleEndlessGameOverRewards()
-            return
-        }
-
-        if (engine.phase == GamePhase.GAME_OVER && engine.levelConfig.isBossRush && !completionRecordedForRun) {
-            completionRecordedForRun = true
-            handleBossRushDefeatRewards()
+            when {
+                engine.levelConfig.isEndless -> handleEndlessGameOverRewards()
+                engine.levelConfig.isBossRush -> handleBossRushDefeatRewards()
+                else -> handleStandardDefeatRewards()
+            }
             return
         }
 
@@ -416,7 +414,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             lastHudSyncNanos = frameNanos
             val updated = syncHudSnapshot()
             val keepResult = completionRecordedForRun &&
-                (newPhase == GamePhase.VICTORY || (newPhase == GamePhase.GAME_OVER && (engine.levelConfig.isEndless || engine.levelConfig.isBossRush)))
+                (newPhase == GamePhase.VICTORY || newPhase == GamePhase.GAME_OVER)
             val keptStar = if (keepResult) current.starResult else updated.starResult
             val merged = updated.copy(starResult = keptStar)
             if (merged != current) {
@@ -586,6 +584,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 xpEarnedTotal = totalXpEarned,
                 leveledUp = xpRes.leveledUp,
                 newPilotLevel = xpRes.info.level,
+            ),
+        )
+    }
+
+    private fun handleStandardDefeatRewards() {
+        val cfg = engine.levelConfig
+        if (cfg.isTutorial) return
+        val runCoins = engine.coinsEarnedRun.coerceAtLeast(0)
+        if (runCoins > 0) {
+            progressStore.addCoins(runCoins)
+        }
+        refreshProgress()
+        _hudState.value = syncHudSnapshot().copy(
+            starResult = engine.starResult.copy(
+                coinsEarnedTotal = runCoins,
             ),
         )
     }
