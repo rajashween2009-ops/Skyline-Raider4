@@ -133,6 +133,56 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _screen.value = AppScreen.GAMEPLAY
     }
 
+    fun startFreeFlight(world: WorldId = _activeScenery.value) {
+        refreshProgress()
+        val chosen = if (progressStore.isSceneryOwned(world)) world else WorldId.DESERT_CANYON
+        completionRecordedForRun = false
+        _selectedWorld.value = chosen
+        val snap = _progress.value
+        engine.cameraMode = snap.settings.defaultCameraMode
+        engine.startLevelConfig(LevelCatalog.buildFreeFlightLevel(chosen), snap.upgrades, snap.effectiveStats)
+        audio.setWorldAudioProfile(chosen, false)
+        _hudState.value = syncHudSnapshot()
+        _screen.value = AppScreen.GAMEPLAY
+    }
+
+    fun startTimeTrial(world: WorldId = _activeScenery.value) {
+        refreshProgress()
+        val chosen = if (progressStore.isSceneryOwned(world)) world else WorldId.DESERT_CANYON
+        completionRecordedForRun = false
+        _selectedWorld.value = chosen
+        val snap = _progress.value
+        engine.cameraMode = snap.settings.defaultCameraMode
+        engine.startLevelConfig(LevelCatalog.buildTimeTrialLevel(chosen), snap.upgrades, snap.effectiveStats)
+        audio.setWorldAudioProfile(chosen, false)
+        _hudState.value = syncHudSnapshot()
+        _screen.value = AppScreen.GAMEPLAY
+    }
+
+    fun startObstacleCourse(world: WorldId = _activeScenery.value) {
+        refreshProgress()
+        val chosen = if (progressStore.isSceneryOwned(world)) world else WorldId.DESERT_CANYON
+        completionRecordedForRun = false
+        _selectedWorld.value = chosen
+        val snap = _progress.value
+        engine.cameraMode = snap.settings.defaultCameraMode
+        engine.startLevelConfig(LevelCatalog.buildObstacleCourseLevel(chosen), snap.upgrades, snap.effectiveStats)
+        audio.setWorldAudioProfile(chosen, false)
+        _hudState.value = syncHudSnapshot()
+        _screen.value = AppScreen.GAMEPLAY
+    }
+
+    fun toggleCameraMode() {
+        engine.toggleCameraMode()
+        audio.playEnemyHit()
+        haptics.pulseLight()
+        _hudState.value = syncHudSnapshot()
+    }
+
+    fun setAltitudeInput(dir: Float) {
+        engine.setAltitudeInput(dir)
+    }
+
     fun toggleAceMode() {
         val next = !_progress.value.aceModeEnabled
         progressStore.setAceModeEnabled(next)
@@ -266,6 +316,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (progressStore.setSelectedScenery(cfg.world)) {
             _activeScenery.value = cfg.world
         }
+        engine.cameraMode = snap.settings.defaultCameraMode
         engine.startLevelConfig(cfg, snap.upgrades, snap.effectiveStats)
         audio.setWorldAudioProfile(cfg.world, false)
         _hudState.value = syncHudSnapshot()
@@ -278,7 +329,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             playLevel(1)
             return
         }
-        if (engine.levelConfig.isDailyChallenge || engine.levelConfig.isEndless || engine.levelConfig.isBossRush) {
+        if (engine.levelConfig.isDailyChallenge || engine.levelConfig.isEndless || engine.levelConfig.isBossRush ||
+            engine.levelConfig.isFreeFlight || engine.levelConfig.isTimeTrial || engine.levelConfig.isObstacleCourse) {
             openLevelSelect(engine.levelConfig.world)
             return
         }
@@ -404,6 +456,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             engine.player.isRolling != current.isRolling ||
             bossIntroActiveNow != (current.bossIntroTimer > 0f) ||
             engine.endlessWave != current.endlessWave ||
+            engine.cameraMode != current.cameraMode ||
+            engine.checkpointsHit != current.checkpointsHit ||
+            engine.player.isLanded != current.isLanded ||
             (specialNow >= 1f) != (current.specialChargeFraction >= 1f) ||
             shieldSecNow != current.shieldSeconds ||
             rapidSecNow != current.rapidFireSeconds ||
@@ -494,6 +549,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     salvageCoins = salvageCoins,
                     streakDay = streakDay,
                     streakBonusCoins = dailyBonus,
+                ),
+            )
+            return
+        }
+
+        if (cfg.isTimeTrial || cfg.isObstacleCourse) {
+            val isNewBestTime = progressStore.recordTimeTrialFinish(cfg.world, engine.elapsedSeconds.toInt())
+            val bonusCoins = if (cfg.isTimeTrial) 450 else 550
+            progressStore.addCoins(bonusCoins)
+            refreshProgress()
+            _hudState.value = syncHudSnapshot().copy(
+                starResult = engine.starResult.copy(
+                    isNewBestScore = isNewBestTime,
+                    coinsEarnedTotal = runCoins + bonusCoins + salvageCoins,
+                    xpEarnedTotal = totalXpEarned,
+                    leveledUp = xpRes.leveledUp,
+                    newPilotLevel = xpRes.info.level,
                 ),
             )
             return

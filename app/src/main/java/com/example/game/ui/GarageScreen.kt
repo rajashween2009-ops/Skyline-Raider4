@@ -78,6 +78,7 @@ import com.example.game.data.RpgCatalog
 import com.example.game.data.SkillBranch
 import com.example.game.data.SkillNode
 import com.example.game.data.UpgradeType
+import com.example.game.render3d.DronePreview3DView
 import com.example.ui.theme.BerryCoral
 import com.example.ui.theme.BerryCoralDeep
 import com.example.ui.theme.CreamHighlight
@@ -924,21 +925,119 @@ private fun SkinsContent(
     coins: Int,
     onBuyOrEquip: (String) -> Unit,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 180.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 8.dp),
+    val activeSkin = remember(selectedId) { DroneSkinCatalog.getById(selectedId) }
+    val tierColor = when (activeSkin.tierLabel) {
+        "APEX" -> BerryCoral
+        "MK-V" -> SageGreen
+        "MK-IV" -> SkyTeal
+        "MK-III" -> TangerinePop
+        "MK-II" -> SunbeamGold
+        else -> CreamShadow
+    }
+    val tierTextColor = if (activeSkin.tierLabel == "MK-I" || activeSkin.tierLabel == "MK-II") InkEspresso else CreamHighlight
+
+    Row(
         modifier = Modifier.fillMaxSize(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        items(DroneSkinCatalog.ALL_SKINS, key = { it.id }) { skin ->
-            SkinCard(
-                skin = skin,
-                owned = skin.id in ownedIds,
-                equipped = skin.id == selectedId,
-                coins = coins,
-                onAction = { onBuyOrEquip(skin.id) },
-            )
+        // Single interactive 3D Showroom Turntable (avoids creating 6 simultaneous EGL contexts)
+        CartoonPanel(
+            fillColor = Color(0xFF17202C),
+            shadowColor = InkEspresso,
+            cornerRadius = 18.dp,
+            lipHeight = 5.dp,
+            borderWidth = 2.6.dp,
+            modifier = Modifier
+                .width(230.dp)
+                .fillMaxHeight()
+                .testTag("garage_3d_turntable"),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                DronePreview3DView(
+                    skin = activeSkin,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(tierColor)
+                        .border(1.8.dp, InkEspresso, CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = activeSkin.tierLabel,
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        color = tierTextColor,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(InkEspresso.copy(alpha = 0.72f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "DRAG TO SPIN",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        color = CreamHighlight,
+                    )
+                }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(InkEspresso.copy(alpha = 0.65f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = activeSkin.name,
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = CreamHighlight,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = activeSkin.tagline,
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        color = SunbeamGold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 180.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(bottom = 8.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+        ) {
+            items(DroneSkinCatalog.ALL_SKINS, key = { it.id }) { skin ->
+                SkinCard(
+                    skin = skin,
+                    owned = skin.id in ownedIds,
+                    equipped = skin.id == selectedId,
+                    coins = coins,
+                    onAction = { onBuyOrEquip(skin.id) },
+                )
+            }
         }
     }
 }

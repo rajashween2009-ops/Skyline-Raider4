@@ -58,6 +58,10 @@ data class GameSettings(
     val musicEnabled: Boolean = true,
     val vibrationEnabled: Boolean = true,
     val steeringSensitivity: Float = 1.45f,
+    val controlMode: com.example.game.model.ControlMode = com.example.game.model.ControlMode.JOYSTICK,
+    val defaultCameraMode: com.example.game.model.CameraMode = com.example.game.model.CameraMode.CHASE,
+    val graphicsQuality: com.example.game.model.GraphicsQuality = com.example.game.model.GraphicsQuality.HIGH,
+    val dynamicFogEnabled: Boolean = true,
 )
 
 data class LevelRecord(
@@ -317,18 +321,41 @@ class LevelProgressStore(
         return true
     }
 
-    fun getSettings(): GameSettings = GameSettings(
-        sfxEnabled = storage.getBoolean(KEY_SFX_ENABLED, true),
-        musicEnabled = storage.getBoolean(KEY_MUSIC_ENABLED, true),
-        vibrationEnabled = storage.getBoolean(KEY_VIBRATION_ENABLED, true),
-        steeringSensitivity = storage.getFloat(KEY_STEERING_SENSITIVITY, 1.45f).coerceIn(0.7f, 2.2f),
-    )
+    fun getSettings(): GameSettings {
+        val ctrlIdx = storage.getInt(KEY_CONTROL_MODE, com.example.game.model.ControlMode.JOYSTICK.ordinal)
+        val camIdx = storage.getInt(KEY_CAMERA_MODE, com.example.game.model.CameraMode.CHASE.ordinal)
+        val gfxIdx = storage.getInt(KEY_GRAPHICS_QUALITY, com.example.game.model.GraphicsQuality.HIGH.ordinal)
+        return GameSettings(
+            sfxEnabled = storage.getBoolean(KEY_SFX_ENABLED, true),
+            musicEnabled = storage.getBoolean(KEY_MUSIC_ENABLED, true),
+            vibrationEnabled = storage.getBoolean(KEY_VIBRATION_ENABLED, true),
+            steeringSensitivity = storage.getFloat(KEY_STEERING_SENSITIVITY, 1.45f).coerceIn(0.7f, 2.2f),
+            controlMode = com.example.game.model.ControlMode.entries.getOrElse(ctrlIdx) { com.example.game.model.ControlMode.JOYSTICK },
+            defaultCameraMode = com.example.game.model.CameraMode.entries.getOrElse(camIdx) { com.example.game.model.CameraMode.CHASE },
+            graphicsQuality = com.example.game.model.GraphicsQuality.entries.getOrElse(gfxIdx) { com.example.game.model.GraphicsQuality.HIGH },
+            dynamicFogEnabled = storage.getBoolean(KEY_DYNAMIC_FOG, true),
+        )
+    }
 
     fun saveSettings(settings: GameSettings) {
         storage.putBoolean(KEY_SFX_ENABLED, settings.sfxEnabled)
         storage.putBoolean(KEY_MUSIC_ENABLED, settings.musicEnabled)
         storage.putBoolean(KEY_VIBRATION_ENABLED, settings.vibrationEnabled)
         storage.putFloat(KEY_STEERING_SENSITIVITY, settings.steeringSensitivity.coerceIn(0.7f, 2.2f))
+        storage.putInt(KEY_CONTROL_MODE, settings.controlMode.ordinal)
+        storage.putInt(KEY_CAMERA_MODE, settings.defaultCameraMode.ordinal)
+        storage.putInt(KEY_GRAPHICS_QUALITY, settings.graphicsQuality.ordinal)
+        storage.putBoolean(KEY_DYNAMIC_FOG, settings.dynamicFogEnabled)
+    }
+
+    fun getTimeTrialBestSeconds(world: WorldId): Int =
+        storage.getInt(timeTrialBestKey(world), 0).coerceAtLeast(0)
+
+    fun recordTimeTrialFinish(world: WorldId, seconds: Int): Boolean {
+        val prev = getTimeTrialBestSeconds(world)
+        val isNewBest = seconds > 0 && (prev == 0 || seconds < prev)
+        if (isNewBest) storage.putInt(timeTrialBestKey(world), seconds)
+        return isNewBest
     }
 
     fun isTutorialCompleted(): Boolean = storage.getBoolean(KEY_TUTORIAL_DONE, false)
@@ -644,6 +671,10 @@ class LevelProgressStore(
         private const val KEY_BOSS_RUSH_STAGE = "boss_rush_best_stage"
         private const val KEY_BOSS_RUSH_BEST_SEC = "boss_rush_best_seconds"
         private const val KEY_DAILY_STREAK_DAYS = "daily_streak_days"
+        private const val KEY_CONTROL_MODE = "setting_control_mode"
+        private const val KEY_CAMERA_MODE = "setting_camera_mode"
+        private const val KEY_GRAPHICS_QUALITY = "setting_graphics_quality"
+        private const val KEY_DYNAMIC_FOG = "setting_dynamic_fog"
 
         private fun starsKey(level: Int) = "level_${level}_stars"
         private fun scoreKey(level: Int) = "level_${level}_best_score"
@@ -651,5 +682,6 @@ class LevelProgressStore(
         private fun aceClearKey(level: Int) = "level_${level}_ace_cleared"
         private fun worldUnlockedKey(world: WorldId) = "world_${world.index}_unlocked_level"
         private fun endlessScoreKey(world: WorldId) = "endless_best_score_${world.index}"
+        private fun timeTrialBestKey(world: WorldId) = "time_trial_best_sec_${world.index}"
     }
 }

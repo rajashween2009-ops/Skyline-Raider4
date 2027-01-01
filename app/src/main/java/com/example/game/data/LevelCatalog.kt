@@ -33,6 +33,10 @@ data class LevelConfig(
     val bossRushStage: Int = 0,
     val isAceMode: Boolean = false,
     val isTutorial: Boolean = false,
+    val isFreeFlight: Boolean = false,
+    val isTimeTrial: Boolean = false,
+    val isObstacleCourse: Boolean = false,
+    val checkpointCount: Int = 0,
 )
 
 object LevelCatalog {
@@ -314,6 +318,58 @@ object LevelCatalog {
             isAceMode = aceMode,
         )
     }
+
+    fun buildFreeFlightLevel(world: WorldId): LevelConfig = LevelConfig(
+        number = 960 + world.index,
+        world = world,
+        worldLevelNumber = 0,
+        title = "Free Flight: ${world.shortName}",
+        tag = "FREE FLIGHT",
+        durationSeconds = 99999f,
+        targetScore = 0,
+        forwardSpeed = 36f,
+        maxSimultaneousEnemies = 0,
+        spawnIntervalSeconds = 9999f,
+        enemyFireCooldownScale = 999f,
+        enableMovingObstacles = false,
+        isFreeFlight = true,
+    )
+
+    fun buildTimeTrialLevel(world: WorldId): LevelConfig = LevelConfig(
+        number = 970 + world.index,
+        world = world,
+        worldLevelNumber = 0,
+        title = "Time Trial: ${world.shortName}",
+        tag = "TIME TRIAL",
+        durationSeconds = 95f,
+        targetScore = 1800,
+        forwardSpeed = 48f + world.index * 3f,
+        maxSimultaneousEnemies = 0,
+        spawnIntervalSeconds = 9999f,
+        enemyFireCooldownScale = 999f,
+        enableMovingObstacles = true,
+        obstacleIntervalSeconds = 4.6f,
+        isTimeTrial = true,
+        checkpointCount = 12,
+    )
+
+    fun buildObstacleCourseLevel(world: WorldId): LevelConfig = LevelConfig(
+        number = 990 + world.index,
+        world = world,
+        worldLevelNumber = 0,
+        title = "Gauntlet: ${world.shortName}",
+        tag = "OBSTACLES",
+        durationSeconds = 90f,
+        targetScore = 2200,
+        forwardSpeed = 46f + world.index * 2.5f,
+        maxSimultaneousEnemies = 2,
+        spawnIntervalSeconds = 4.2f,
+        enemyFireCooldownScale = 1.05f,
+        enableMovingObstacles = true,
+        obstacleIntervalSeconds = 2.6f,
+        isObstacleCourse = true,
+        checkpointCount = 10,
+    )
 
     fun buildTutorialLevel(): LevelConfig = LevelConfig(
         number = 0,

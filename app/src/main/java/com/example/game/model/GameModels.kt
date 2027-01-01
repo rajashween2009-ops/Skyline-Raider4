@@ -8,6 +8,37 @@ enum class GamePhase {
     GAME_OVER,
 }
 
+enum class CameraMode(val label: String) {
+    CHASE("CHASE"),
+    FPV("FPV"),
+}
+
+enum class ControlMode(val label: String) {
+    JOYSTICK("JOYSTICK"),
+    DRAG("TOUCH DRAG"),
+    TILT("TILT"),
+}
+
+enum class GraphicsQuality(val label: String, val drawDistance: Float, val propLimit: Int, val particleScale: Float) {
+    LOW("LOW", 95f, 22, 0.55f),
+    MEDIUM("MEDIUM", 125f, 32, 0.85f),
+    HIGH("HIGH", 155f, 44, 1.0f),
+}
+
+/**
+ * Pooled 3D holographic ring gate for Time Trial / Checkpoint Challenge / Obstacle Course.
+ */
+class CheckpointRing {
+    var active: Boolean = false
+    var x: Float = 0f
+    var y: Float = 0.8f
+    var z: Float = 0f
+    var radius: Float = 3.2f
+    var index: Int = 0
+    var passed: Boolean = false
+    var pulsePhase: Float = 0f
+}
+
 enum class TutorialStep {
     NONE,
     STEER,
@@ -133,6 +164,23 @@ data class PlayerState(
     var rollCooldownTimer: Float = 0f,
     var rollDirection: Float = 1f,
     var rollSpinRad: Float = 0f,
+    // Advanced quadcopter flight physics & telemetry
+    var droneVz: Float = 0f,
+    var yawRad: Float = 0f,
+    var rotorRpm: Float = 0.92f,
+    var throttleInput: Float = 0.5f,
+    var altitudeInput: Float = 0f,
+    var windX: Float = 0f,
+    var windY: Float = 0f,
+    var turbulencePhase: Float = 0f,
+    var altitudeMeters: Float = 26f,
+    var groundSpeedKmh: Float = 128f,
+    var isLanded: Boolean = false,
+    var landedTimer: Float = 0f,
+    var cameraBlendFpv: Float = 0f,
+    var liftForce: Float = 9.81f,
+    var dragForce: Float = 0f,
+    var pitchTorque: Float = 0f,
 ) {
     val isBoosting: Boolean get() = boostActiveTimer > 0f
     val canBoost: Boolean get() = boostActiveTimer <= 0f && boostCooldownTimer <= 0f
@@ -435,5 +483,17 @@ data class HudState(
     val slowMoActive: Boolean = false,
     val critHitsRun: Int = 0,
     val todPhase: Float = 0.25f,
+    val cameraMode: CameraMode = CameraMode.CHASE,
+    val altitudeMeters: Int = 26,
+    val groundSpeedKmh: Int = 128,
+    val headingDeg: Int = 0,
+    val windSpeedKmh: Int = 8,
+    val rotorRpmFraction: Float = 0.92f,
+    val isLanded: Boolean = false,
+    val isFreeFlight: Boolean = false,
+    val isTimeTrial: Boolean = false,
+    val isObstacleCourse: Boolean = false,
+    val checkpointsHit: Int = 0,
+    val checkpointsTotal: Int = 0,
     val starResult: StarGoalResult = StarGoalResult(),
 )

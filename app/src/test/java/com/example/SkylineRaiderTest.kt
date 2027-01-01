@@ -900,5 +900,106 @@ class SkylineRaiderTest {
             }
         }
     }
-}
 
+    @Test
+    fun `flight physics models world wind, takeoff landing, rotor rpm, and smooth fpv blend`() {
+        val physics = com.example.game.engine.FlightPhysicsEngine()
+
+        // Space has zero wind gusts while Snowy Mountains has strong turbulence
+        val spacePlayer = com.example.game.model.PlayerState()
+        val snowPlayer = com.example.game.model.PlayerState()
+        repeat(90) {
+            physics.step(1f / 60f, spacePlayer, WorldId.SPACE, 42f, 1.0f, false, com.example.game.model.CameraMode.CHASE)
+            physics.step(1f / 60f, snowPlayer, WorldId.SNOWY_MOUNTAINS, 42f, 1.0f, false, com.example.game.model.CameraMode.FPV)
+        }
+        assertEquals(0f, spacePlayer.windX, 0.0001f)
+        assertEquals(0f, spacePlayer.windY, 0.0001f)
+        assertTrue("Snow world must produce active wind", kotlin.math.abs(snowPlayer.windX) + kotlin.math.abs(snowPlayer.windY) > 0.1f)
+        assertTrue("FPV camera blend must smoothly rise toward 1", snowPlayer.cameraBlendFpv > 0.9f)
+        assertTrue("Flight altitude telemetry must be positive", snowPlayer.altitudeMeters > 0f)
+        assertTrue("Ground speed telemetry must be positive", snowPlayer.groundSpeedKmh > 0f)
+
+        // Free Flight landing and takeoff cycle
+        val freePlayer = com.example.game.model.PlayerState().apply {
+            droneY = com.example.game.engine.FlightPhysicsEngine.LANDING_Y
+            targetAimY = com.example.game.model.PlayerState.AIM_MIN_Y
+            altitudeInput = -1f
+        }
+        repeat(20) {
+            physics.step(1f / 60f, freePlayer, WorldId.DESERT_CANYON, 36f, 1.0f, true, com.example.game.model.CameraMode.CHASE)
+        }
+        assertTrue("Drone should land on deck when descending in Free Flight", freePlayer.isLanded)
+        assertTrue("Landed idle rotor RPM should spool down", freePlayer.rotorRpm < 0.65f)
+
+        freePlayer.altitudeInput = 1f
+        freePlayer.targetAimY = 0.2f
+        repeat(40) {
+            physics.step(1f / 60f, freePlayer, WorldId.DESERT_CANYON, 36f, 1.0f, true, com.example.game.model.CameraMode.CHASE)
+        }
+        assertFalse("Drone should lift off when climbing", freePlayer.isLanded)
+        assertTrue("Climbing rotor RPM should spool up", freePlayer.rotorRpm > 0.70f)
+    }
+
+    @Test
+    fun `new 3d modes configure properly, checkpoints clear, and time trial best persists`() {
+        val freeCfg = LevelCatalog.buildFreeFlightLevel(WorldId.NEON_CITY)
+        assertTrue(freeCfg.isFreeFlight)
+        assertEquals(0, freeCfg.maxSimultaneousEnemies)
+
+        val trialCfg = LevelCatalog.buildTimeTrialLevel(WorldId.DESERT_CANYON)
+        assertTrue(trialCfg.isTimeTrial)
+        assertEquals(12, trialCfg.checkpointCount)
+
+        val obstacleCfg = LevelCatalog.buildObstacleCourseLevel(WorldId.SNOWY_MOUNTAINS)
+        assertTrue(obstacleCfg.isObstacleCourse)
+        assertTrue(obstacleCfg.enableMovingObstacles)
+        assertEquals(10, obstacleCfg.checkpointCount)
+
+        val engine = GameEngine()
+        engine.startLevelConfig(trialCfg)
+        assertEquals(0, engine.checkpointsHit)
+        // Advance until first checkpoint ring spawns (1.6s)
+        repeat(40) { engine.step(0.05f) }
+        val firstRing = engine.checkpointPool.first { it.active && !it.passed }
+        firstRing.x = engine.player.droneX
+        firstRing.y = engine.player.droneY
+        firstRing.z = engine.player.droneZ
+        engine.step(0.016f)
+        assertEquals(1, engine.checkpointsHit)
+        assertTrue("Clearing a checkpoint ring must award score", engine.score > 0)
+
+        // Toggle camera mode cleanly
+        assertEquals(com.example.game.model.CameraMode.CHASE, engine.cameraMode)
+        engine.toggleCameraMode()
+        assertEquals(com.example.game.model.CameraMode.FPV, engine.cameraMode)
+
+        // Time trial best time & new 3D settings persist cleanly
+        val storage = InMemoryProgressStorage()
+        val store = LevelProgressStore(storage)
+        assertEquals(0, store.getTimeTrialBestSeconds(WorldId.DESERT_CANYON))
+        assertTrue(store.recordTimeTrialFinish(WorldId.DESERT_CANYON, 52))
+        assertEquals(52, store.getTimeTrialBestSeconds(WorldId.DESERT_CANYON))
+        assertFalse(store.recordTimeTrialFinish(WorldId.DESERT_CANYON, 65))
+        assertEquals(52, store.getTimeTrialBestSeconds(WorldId.DESERT_CANYON))
+        assertTrue(store.recordTimeTrialFinish(WorldId.DESERT_CANYON, 44))
+        assertEquals(44, store.getTimeTrialBestSeconds(WorldId.DESERT_CANYON))
+
+        store.saveSettings(
+            GameSettings(
+                sfxEnabled = true,
+                musicEnabled = false,
+                vibrationEnabled = true,
+                steeringSensitivity = 1.8f,
+                controlMode = com.example.game.model.ControlMode.TILT,
+                defaultCameraMode = com.example.game.model.CameraMode.FPV,
+                graphicsQuality = com.example.game.model.GraphicsQuality.MEDIUM,
+                dynamicFogEnabled = false,
+            ),
+        )
+        val reloaded = LevelProgressStore(storage).getSettings()
+        assertEquals(com.example.game.model.ControlMode.TILT, reloaded.controlMode)
+        assertEquals(com.example.game.model.CameraMode.FPV, reloaded.defaultCameraMode)
+        assertEquals(com.example.game.model.GraphicsQuality.MEDIUM, reloaded.graphicsQuality)
+        assertFalse(reloaded.dynamicFogEnabled)
+    }
+}

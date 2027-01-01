@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
@@ -66,8 +69,10 @@ fun SettingsScreen(
                 .border(1.2.dp, CanyonBorder, RoundedCornerShape(18.dp)),
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -110,11 +115,45 @@ fun SettingsScreen(
                     onCheckedChange = { onUpdateSettings(settings.copy(vibrationEnabled = it)) },
                     tag = "setting_vibration_switch",
                 )
+                SettingToggleRow(
+                    label = "Atmospheric Fog",
+                    checked = settings.dynamicFogEnabled,
+                    onCheckedChange = { onUpdateSettings(settings.copy(dynamicFogEnabled = it)) },
+                    tag = "setting_fog_switch",
+                )
+
+                OptionSelectorRow(
+                    label = "Control Mode",
+                    options = com.example.game.model.ControlMode.entries.map { it.label },
+                    selectedIndex = settings.controlMode.ordinal,
+                    onSelect = { idx ->
+                        onUpdateSettings(settings.copy(controlMode = com.example.game.model.ControlMode.entries[idx]))
+                    },
+                    tagPrefix = "setting_control",
+                )
+                OptionSelectorRow(
+                    label = "Default Camera",
+                    options = com.example.game.model.CameraMode.entries.map { it.label },
+                    selectedIndex = settings.defaultCameraMode.ordinal,
+                    onSelect = { idx ->
+                        onUpdateSettings(settings.copy(defaultCameraMode = com.example.game.model.CameraMode.entries[idx]))
+                    },
+                    tagPrefix = "setting_camera",
+                )
+                OptionSelectorRow(
+                    label = "3D Graphics Quality",
+                    options = com.example.game.model.GraphicsQuality.entries.map { it.label },
+                    selectedIndex = settings.graphicsQuality.ordinal,
+                    onSelect = { idx ->
+                        onUpdateSettings(settings.copy(graphicsQuality = com.example.game.model.GraphicsQuality.entries[idx]))
+                    },
+                    tagPrefix = "setting_quality",
+                )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 2.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -140,6 +179,49 @@ fun SettingsScreen(
                             activeTrackColor = SkyCyan,
                         ),
                         modifier = Modifier.testTag("setting_sensitivity_slider"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionSelectorRow(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    tagPrefix: String,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            options.forEachIndexed { idx, title ->
+                val selected = idx == selectedIndex
+                CartoonButton(
+                    onClick = { onSelect(idx) },
+                    fillColor = if (selected) SolarAmber else CanyonVoid,
+                    shadowColor = if (selected) com.example.ui.theme.SunbeamGoldDeep else com.example.ui.theme.InkEspresso,
+                    cornerRadius = 10.dp,
+                    lipHeight = 3.dp,
+                    borderWidth = 2.dp,
+                    contentPaddingHorizontal = 6.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("${tagPrefix}_$idx"),
+                ) {
+                    Text(
+                        text = title,
+                        fontSize = androidx.compose.ui.unit.TextUnit(10.5f, androidx.compose.ui.unit.TextUnitType.Sp),
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        color = if (selected) CanyonVoid else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
                     )
                 }
             }

@@ -7,7 +7,9 @@ import com.example.game.data.LevelCatalog
 import com.example.game.data.LevelConfig
 import com.example.game.data.RpgCatalog
 import com.example.game.model.AudioCue
+import com.example.game.model.CameraMode
 import com.example.game.model.CanyonProp
+import com.example.game.model.CheckpointRing
 import com.example.game.model.CritterKind
 import com.example.game.model.DroneTrailSample
 import com.example.game.model.WorldCritter
@@ -81,6 +83,15 @@ class GameEngine(
     val trailSamples: Array<DroneTrailSample> = Array(MAX_TRAIL_SAMPLES) { DroneTrailSample() }
     val critterPool: Array<WorldCritter> = Array(MAX_CRITTERS) { WorldCritter() }
     val powerUpPool: Array<PowerUpItem> = Array(MAX_POWER_UPS) { PowerUpItem() }
+    val checkpointPool: Array<CheckpointRing> = Array(MAX_CHECKPOINTS) { CheckpointRing() }
+
+    private val flightPhysics = FlightPhysicsEngine()
+    var cameraMode: CameraMode = CameraMode.CHASE
+    private var checkpointSpawnTimer = 0f
+    private var checkpointsSpawned = 0
+    var checkpointsHit: Int = 0
+        private set
+    private var damageSmokeTimer = 0f
 
     private var projectileCursor = 0
     private var particleCursor = 0
@@ -197,6 +208,10 @@ class GameEngine(
                     TutorialStep.NONE -> 0f
                 }
             }
+            if (levelConfig.isFreeFlight) return 0f
+            if (levelConfig.isTimeTrial && levelConfig.checkpointCount > 0) {
+                return (checkpointsHit.toFloat() / levelConfig.checkpointCount.toFloat()).coerceIn(0f, 1f)
+            }
             if (levelConfig.isEndless) {
                 return ((elapsedSeconds % 30f) / 30f).coerceIn(0f, 1f)
             }
@@ -302,6 +317,16 @@ class GameEngine(
         player.rollCooldownTimer = 0f
         player.rollDirection = 1f
         player.rollSpinRad = 0f
+        player.droneVz = 0f
+        player.yawRad = 0f
+        player.rotorRpm = 0.92f
+        player.altitudeInput = 0f
+        player.windX = 0f
+        player.windY = 0f
+        player.isLanded = false
+        player.landedTimer = 0f
+        player.cameraBlendFpv = if (cameraMode == CameraMode.FPV) 1f else 0f
+        flightPhysics.reset()
 
         enemies.clear()
         obstacles.clear()
@@ -315,6 +340,11 @@ class GameEngine(
         for (i in flyingCoinPool.indices) flyingCoinPool[i].active = false
         for (i in trailSamples.indices) trailSamples[i].active = false
         for (i in powerUpPool.indices) powerUpPool[i].active = false
+        for (i in checkpointPool.indices) checkpointPool[i].active = false
+        checkpointSpawnTimer = 1.6f
+        checkpointsSpawned = 0
+        checkpointsHit = 0
+        damageSmokeTimer = 0f
         projectileCursor = 0
         particleCursor = 0
         popupCursor = 0
@@ -359,9 +389,18 @@ class GameEngine(
 
         seedInitialCanyonProps()
         seedInitialCritters()
-        if (!levelConfig.isTutorial) {
+        if (!levelConfig.isTutorial && !levelConfig.isFreeFlight && !levelConfig.isTimeTrial) {
             spawnWave()
         }
+    }
+
+    fun toggleCameraMode(): CameraMode {
+        cameraMode = if (cameraMode == CameraMode.CHASE) CameraMode.FPV else CameraMode.CHASE
+        return cameraMode
+    }
+
+    fun setAltitudeInput(dir: Float) {
+        player.altitudeInput = dir.coerceIn(-1f, 1f)
     }
 
     fun applyDragDelta(deltaNx: Float, deltaNy: Float) {
@@ -546,13 +585,21 @@ class GameEngine(
 
         updatePlayerSteering(dt)
         updateDroneTrail(dt, currentSpeed)
-        if (!levelConfig.isTutorial) {
-            updateWaveDirector(dt)
+        updateDamageSmoke(dt)
+        if (!levelConfig.isTutorial && !levelConfig.isFreeFlight) {
+            if (!levelConfig.isTimeTrial) {
+                updateWaveDirector(dt)
+            }
             updateObstacles(dt, currentSpeed)
             updatePowerUps(dt, currentSpeed)
         }
+        if (levelConfig.isTimeTrial || levelConfig.isObstacleCourse) {
+            updateCheckpoints(dt, currentSpeed)
+        }
         updateEnemies(dt, currentSpeed)
-        updateAutoFireLockAndShoot(dt)
+        if (!levelConfig.isFreeFlight && !levelConfig.isTimeTrial) {
+            updateAutoFireLockAndShoot(dt)
+        }
         updateProjectiles(dt)
 
         // Ambient atmosphere motes (sand dust / neon rain streaks / alpine snow)
@@ -573,8 +620,18 @@ class GameEngine(
             dust.warmTint = rng.nextFloat()
         }
 
-        if (!levelConfig.isTutorial && !levelConfig.isEndless) {
-            checkLevelVictory()
+        if (!levelConfig.isTutorial && !levelConfig.isEndless && !levelConfig.isFreeFlight) {
+            if (levelConfig.isTimeTrial) {
+                if (checkpointsHit >= levelConfig.checkpointCount) {
+                    phase = GamePhase.VICTORY
+                    starResult = evaluateStars(player.hp, player.maxHp, score, levelConfig.targetScore)
+                    audioCues.add(AudioCue.LEVEL_CLEAR)
+                } else if (elapsedSeconds >= levelConfig.durationSeconds) {
+                    phase = GamePhase.GAME_OVER
+                }
+            } else {
+                checkLevelVictory()
+            }
         }
     }
 
@@ -664,6 +721,18 @@ class GameEngine(
             slowMoActive = slowMoTimer > 0f,
             critHitsRun = critHitsRun,
             todPhase = todPhase,
+            cameraMode = cameraMode,
+            altitudeMeters = player.altitudeMeters.toInt(),
+            groundSpeedKmh = player.groundSpeedKmh.toInt(),
+            headingDeg = (((Math.toDegrees(player.yawRad.toDouble()).toInt()) % 360) + 360) % 360,
+            windSpeedKmh = (hypot(player.windX, player.windY) * 9.5f).toInt(),
+            rotorRpmFraction = (player.rotorRpm / 1.5f).coerceIn(0f, 1f),
+            isLanded = player.isLanded,
+            isFreeFlight = levelConfig.isFreeFlight,
+            isTimeTrial = levelConfig.isTimeTrial,
+            isObstacleCourse = levelConfig.isObstacleCourse,
+            checkpointsHit = checkpointsHit,
+            checkpointsTotal = levelConfig.checkpointCount,
             starResult = starResult,
         )
     }
@@ -709,50 +778,87 @@ class GameEngine(
     }
 
     private fun updatePlayerSteering(dt: Float) {
-        val prevAimX = player.aimX
-        val smoothRate = if (player.isBoosting) 20f else 15f
-        val smooth = 1f - exp(-smoothRate * dt)
-        player.aimX += (player.targetAimX - player.aimX) * smooth
-        player.aimY += (player.targetAimY - player.aimY) * smooth
-        player.aimVx = (player.aimX - prevAimX) / max(dt, 0.001f)
+        flightPhysics.step(
+            dt = dt,
+            player = player,
+            world = levelConfig.world,
+            forwardSpeed = activeSpeed,
+            agilityScale = appliedStats.agilityScale,
+            isFreeFlight = levelConfig.isFreeFlight,
+            cameraMode = cameraMode,
+        )
+    }
 
-        player.hoverBobPhase += dt * (if (player.isBoosting) 6.5f else 3.4f)
-        val bobY = sin(player.hoverBobPhase) * (if (player.isBoosting) 0.14f else 0.10f)
+    private fun updateDamageSmoke(dt: Float) {
+        val hpFrac = player.hp.toFloat() / player.maxHp.coerceAtLeast(1).toFloat()
+        if (hpFrac >= 0.55f || player.isLanded) return
+        damageSmokeTimer -= dt
+        val interval = if (hpFrac < 0.28f) 0.045f else 0.095f
+        if (damageSmokeTimer <= 0f) {
+            damageSmokeTimer = interval
+            val pt = allocParticle()
+            pt.x = player.droneX + (rng.nextFloat() - 0.5f) * 0.7f
+            pt.y = player.droneY + 0.1f
+            pt.z = player.droneZ - 0.3f
+            pt.vx = (rng.nextFloat() - 0.5f) * 1.4f
+            pt.vy = 0.8f + rng.nextFloat() * 1.2f
+            pt.vz = -activeSpeed * 0.32f
+            pt.life = 0.75f
+            pt.maxLife = 0.75f
+            pt.size = if (hpFrac < 0.28f) 0.55f else 0.38f
+            pt.kind = if (hpFrac < 0.28f && rng.nextFloat() < 0.35f) ParticleKind.SPARK else ParticleKind.SMOKE
+            pt.warmTint = if (pt.kind == ParticleKind.SPARK) 0.9f else 0.2f
+        }
+    }
 
-        // Third-person drone target in world space with spring-damper momentum & drift
-        val targetDroneX = (player.aimX * 13.8f).coerceIn(-PlayerState.DRONE_MAX_X, PlayerState.DRONE_MAX_X)
-        val targetDroneY = (PlayerState.DRONE_BASE_Y + player.aimY * 9.2f + bobY)
-            .coerceIn(PlayerState.DRONE_MIN_Y, PlayerState.DRONE_MAX_Y)
-        val stiffness = (if (player.isBoosting) 44f else 34f) * appliedStats.agilityScale
-        val damping = if (player.isBoosting) 7.8f else 6.8f
-
-        val ax = (targetDroneX - player.droneX) * stiffness - player.droneVx * damping
-        val ay = (targetDroneY - player.droneY) * stiffness - player.droneVy * damping
-        player.droneVx += ax * dt
-        player.droneVy += ay * dt
-        player.droneX = (player.droneX + player.droneVx * dt).coerceIn(-PlayerState.DRONE_MAX_X, PlayerState.DRONE_MAX_X)
-        player.droneY = (player.droneY + player.droneVy * dt).coerceIn(PlayerState.DRONE_MIN_Y, PlayerState.DRONE_MAX_Y)
-
-        // Boost acceleration surges the drone forward ahead of the chase camera
-        val targetDroneZ = PlayerState.DRONE_BASE_Z + player.boostBlend * (PlayerState.DRONE_BOOST_Z - PlayerState.DRONE_BASE_Z)
-        player.droneZ += (targetDroneZ - player.droneZ) * (1f - exp(-7.5f * dt))
-
-        // Expressive bank into lateral momentum & subtle pitch into climbs/boost
-        val desiredDroneBank = (-player.droneVx * 0.052f - player.aimX * 0.22f).coerceIn(-0.62f, 0.62f)
-        player.droneBankRad += (desiredDroneBank - player.droneBankRad) * (1f - exp(-9.5f * dt))
-        val desiredPitch = (player.droneVy * 0.038f - player.boostBlend * 0.14f).coerceIn(-0.28f, 0.28f)
-        player.dronePitchRad += (desiredPitch - player.dronePitchRad) * (1f - exp(-8.0f * dt))
-
-        // Delayed chase camera: behind (z=0) and slightly above droneY, trailing with gentle lag
-        val camLagX = 1f - exp(-4.1f * dt)
-        val camLagY = 1f - exp(-4.5f * dt)
-        player.camX += (player.droneX * 0.62f - player.camX) * camLagX
-        val desiredCamY = (player.droneY + PlayerState.CHASE_CAM_HEIGHT_OFFSET - player.boostBlend * 0.28f)
-        player.camY += (desiredCamY - player.camY) * camLagY
-
-        // Subtle horizon roll follows drone bank without inducing discomfort
-        val desiredCamBank = (player.droneBankRad * 0.26f).coerceIn(-0.18f, 0.18f)
-        player.bankAngleRad += (desiredCamBank - player.bankAngleRad) * (1f - exp(-6.0f * dt))
+    private fun updateCheckpoints(dt: Float, currentSpeed: Float) {
+        checkpointSpawnTimer -= dt
+        if (checkpointSpawnTimer <= 0f && checkpointsSpawned < levelConfig.checkpointCount) {
+            val ring = checkpointPool[checkpointsSpawned % checkpointPool.size]
+            ring.active = true
+            ring.passed = false
+            ring.index = checkpointsSpawned
+            ring.x = sin(checkpointsSpawned * 1.35f) * 5.2f
+            ring.y = 0.4f + cos(checkpointsSpawned * 0.9f) * 1.7f
+            ring.z = PROP_FAR_SPAWN_Z - 20f
+            ring.radius = if (levelConfig.isObstacleCourse) 2.85f else 3.35f
+            ring.pulsePhase = checkpointsSpawned * 0.7f
+            checkpointsSpawned++
+            checkpointSpawnTimer = if (levelConfig.isTimeTrial) 3.4f else 4.2f
+        }
+        for (i in checkpointPool.indices) {
+            val ring = checkpointPool[i]
+            if (!ring.active) continue
+            ring.pulsePhase += dt * 4.5f
+            ring.z -= currentSpeed * dt
+            if (!ring.passed && ring.z <= player.droneZ + 1.4f && ring.z >= player.droneZ - 2.2f) {
+                val dist = hypot(player.droneX - ring.x, player.droneY - ring.y)
+                if (dist <= ring.radius + 0.9f) {
+                    ring.passed = true
+                    ring.active = false
+                    checkpointsHit++
+                    score += 250 * comboMultiplier
+                    coinsEarnedRun += 25
+                    xpEarnedRun += 35
+                    comboCount = min(MAX_COMBO_MULTIPLIER, comboCount + 1)
+                    comboTimer = COMBO_WINDOW_SECONDS
+                    bestComboRun = max(bestComboRun, comboCount)
+                    player.boostCooldownTimer = max(0f, player.boostCooldownTimer - 1.5f)
+                    spawnScorePopup(ring.x, ring.y + 1.2f, player.droneZ + 4f, "GATE $checkpointsHit/${levelConfig.checkpointCount}!", isComboBoost = true)
+                    spawnHitSparks(ring.x, ring.y, player.droneZ + 1f, 12)
+                    audioCues.add(AudioCue.POWER_UP)
+                    hapticCues.add(HapticCue.LIGHT)
+                }
+            }
+            if (ring.z < -6f) {
+                ring.active = false
+                if (!ring.passed && levelConfig.isTimeTrial && checkpointsSpawned >= levelConfig.checkpointCount) {
+                    // Recycle missed ring so time trial remains completable
+                    ring.active = true
+                    ring.z = PROP_FAR_SPAWN_Z - 20f
+                }
+            }
+        }
     }
 
     private fun updateDroneTrail(dt: Float, currentSpeed: Float) {
@@ -2207,6 +2313,7 @@ class GameEngine(
         const val MAX_TRAIL_SAMPLES = 22
         const val MAX_CRITTERS = 28
         const val MAX_POWER_UPS = 8
+        const val MAX_CHECKPOINTS = 16
         const val AIM_CONVERGE_Z = 28f
         const val PROPS_PER_SIDE = 22
         const val PROP_FAR_SPAWN_Z = 156f

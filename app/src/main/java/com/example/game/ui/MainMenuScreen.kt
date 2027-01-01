@@ -116,6 +116,9 @@ fun MainMenuScreen(
     onSelectScenery: (WorldId) -> Unit,
     onOpenSettings: () -> Unit,
     onStartTutorial: () -> Unit,
+    onFreeFlight: () -> Unit = {},
+    onTimeTrial: () -> Unit = {},
+    onObstacleCourse: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val frameTick = remember { mutableLongStateOf(0L) }
@@ -377,48 +380,94 @@ fun MainMenuScreen(
                 }
             }
 
-            // Boss Rush gauntlet banner button
-            CartoonButton(
-                onClick = onBossRush,
-                fillColor = BerryCoral,
-                shadowColor = BerryCoralDeep,
-                cornerRadius = 15.dp,
-                lipHeight = 4.dp,
-                contentPaddingHorizontal = 14.dp,
-                modifier = Modifier
-                    .height(48.dp)
-                    .semantics { contentDescription = rushCd }
-                    .testTag("menu_boss_rush_button"),
+            // 3D Flight Modes row: BOSS RUSH + FREE FLIGHT + TIME TRIAL + OBSTACLES
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
             ) {
-                Icon(Icons.Rounded.Whatshot, null, tint = SunbeamGold, modifier = Modifier.size(19.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.action_boss_rush),
-                    fontFamily = FredokaFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    color = CreamHighlight,
-                )
-                if (progress.bossRushBestStage > 0) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(InkEspresso.copy(alpha = 0.35f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = if (progress.bossRushBestSeconds > 0) {
-                                stringResource(R.string.boss_rush_time_fmt, progress.bossRushBestSeconds)
-                            } else {
-                                stringResource(R.string.boss_rush_best_fmt, progress.bossRushBestStage)
-                            },
-                            fontFamily = FredokaFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
-                            color = SunbeamGold,
-                        )
-                    }
+                CartoonButton(
+                    onClick = onBossRush,
+                    fillColor = BerryCoral,
+                    shadowColor = BerryCoralDeep,
+                    cornerRadius = 15.dp,
+                    lipHeight = 4.dp,
+                    contentPaddingHorizontal = 12.dp,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .semantics { contentDescription = rushCd }
+                        .testTag("menu_boss_rush_button"),
+                ) {
+                    Icon(Icons.Rounded.Whatshot, null, tint = SunbeamGold, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = stringResource(R.string.action_boss_rush),
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = CreamHighlight,
+                    )
+                }
+
+                CartoonButton(
+                    onClick = onFreeFlight,
+                    fillColor = SageGreen,
+                    shadowColor = SageGreenDeep,
+                    cornerRadius = 15.dp,
+                    lipHeight = 4.dp,
+                    contentPaddingHorizontal = 12.dp,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("menu_free_flight_button"),
+                ) {
+                    Icon(Icons.Rounded.Flight, null, tint = InkEspresso, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = "FREE FLIGHT",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = InkEspresso,
+                    )
+                }
+
+                CartoonButton(
+                    onClick = onTimeTrial,
+                    fillColor = SkyTeal,
+                    shadowColor = SkyTealDeep,
+                    cornerRadius = 15.dp,
+                    lipHeight = 4.dp,
+                    contentPaddingHorizontal = 12.dp,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("menu_time_trial_button"),
+                ) {
+                    Text(
+                        text = "TIME TRIAL",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = CreamHighlight,
+                    )
+                }
+
+                CartoonButton(
+                    onClick = onObstacleCourse,
+                    fillColor = TangerinePop,
+                    shadowColor = TangerineDeep,
+                    cornerRadius = 15.dp,
+                    lipHeight = 4.dp,
+                    contentPaddingHorizontal = 12.dp,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("menu_obstacle_course_button"),
+                ) {
+                    Text(
+                        text = "OBSTACLES",
+                        fontFamily = FredokaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        color = CreamHighlight,
+                    )
                 }
             }
 

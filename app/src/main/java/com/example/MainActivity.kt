@@ -73,6 +73,9 @@ class MainActivity : ComponentActivity() {
                             onSelectScenery = { world -> gameViewModel.buyOrSelectScenery(world) },
                             onOpenSettings = { gameViewModel.openSettings(fromPause = false) },
                             onStartTutorial = gameViewModel::startTutorial,
+                            onFreeFlight = { gameViewModel.startFreeFlight() },
+                            onTimeTrial = { gameViewModel.startTimeTrial() },
+                            onObstacleCourse = { gameViewModel.startObstacleCourse() },
                         )
                         AppScreen.LEVEL_SELECT -> LevelSelectScreen(
                             selectedWorld = selectedWorld,

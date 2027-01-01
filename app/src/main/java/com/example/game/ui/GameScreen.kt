@@ -108,27 +108,33 @@ fun GameScreen(
     modifier: Modifier = Modifier,
 ) {
     val hud by viewModel.hudState.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val settings = progress.settings
     val frameTick = remember { mutableLongStateOf(0L) }
     val viewportSize = remember { mutableListOf(IntSize(1920, 1080)) }
     val activeSkin = viewModel.activeSkin
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val lockScreenState = remember { floatArrayOf(0.5f, 0.5f, 0f) }
+
+    val tiltController = remember(context) {
+        com.example.game.input.TiltSteeringController(context) { dx, dy ->
+            viewModel.onDragDelta(dx, dy)
+        }
+    }
+
+    androidx.compose.runtime.DisposableEffect(settings.controlMode, hud.isPaused, hud.phase, settings.steeringSensitivity) {
+        tiltController.setSensitivity(settings.steeringSensitivity)
+        val shouldTilt = settings.controlMode == com.example.game.model.ControlMode.TILT &&
+            hud.phase == GamePhase.PLAYING && !hud.isPaused
+        if (shouldTilt) tiltController.start() else tiltController.stop()
+        onDispose { tiltController.stop() }
+    }
 
     BackHandler {
         if (hud.phase == GamePhase.PLAYING) {
             viewModel.togglePause()
         } else {
             viewModel.openLevelSelect()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        var lastNanos = 0L
-        while (true) {
-            withFrameNanos { nowNanos ->
-                val dt = if (lastNanos == 0L) 1f / 60f else ((nowNanos - lastNanos) * 1e-9f).coerceIn(0f, 0.05f)
-                lastNanos = nowNanos
-                viewModel.stepFrame(dt, nowNanos)
-                frameTick.longValue = nowNanos
-            }
         }
     }
 
@@ -139,21 +145,44 @@ fun GameScreen(
             .fillMaxSize()
             .background(CanyonVoid)
             .onSizeChanged { viewportSize[0] = it }
-            .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
-                    val h = viewportSize[0].height.coerceAtLeast(1).toFloat()
-                    val focal = h * viewModel.engine.fovFactor
-                    val sensitivity = viewModel.steeringSensitivity
-                    viewModel.onDragDelta((dragAmount.x / focal) * sensitivity, -(dragAmount.y / focal) * sensitivity)
+            .pointerInput(settings.controlMode) {
+                if (settings.controlMode == com.example.game.model.ControlMode.DRAG) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        val h = viewportSize[0].height.coerceAtLeast(1).toFloat()
+                        val focal = h * viewModel.engine.fovFactor
+                        val sensitivity = viewModel.steeringSensitivity
+                        viewModel.onDragDelta((dragAmount.x / focal) * sensitivity, -(dragAmount.y / focal) * sensitivity)
+                    }
                 }
             },
     ) {
-        GameCanvas(
+        com.example.game.render3d.Skyline3DView(
             engine = viewModel.engine,
-            activeSkin = activeSkin,
+            skinProvider = { viewModel.activeSkin },
+            qualityProvider = { settings.graphicsQuality },
+            fogEnabledProvider = { settings.dynamicFogEnabled },
             frameTickProvider = { frameTick.longValue },
             viewportDescription = viewportDesc,
+            onStepFrame = { dt, nowNanos ->
+                viewModel.stepFrame(dt, nowNanos)
+                frameTick.longValue = nowNanos
+            },
+            onLockScreenPos = { nx, ny, locked ->
+                lockScreenState[0] = nx
+                lockScreenState[1] = ny
+                lockScreenState[2] = if (locked) 1f else 0f
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        FpvCockpitOverlay(
+            cameraBlendFpv = viewModel.engine.player.cameraBlendFpv,
+            bankAngleRad = viewModel.engine.player.droneBankRad,
+            pitchRad = viewModel.engine.player.dronePitchRad,
+            lockNx = lockScreenState[0],
+            lockNy = lockScreenState[1],
+            isLocked = lockScreenState[2] > 0.5f && hud.phase == GamePhase.PLAYING,
             modifier = Modifier.fillMaxSize(),
         )
 
@@ -244,15 +273,26 @@ fun GameScreen(
             CartoonBossIntroBanner(hud.bossIntroName)
         }
 
-        // Bottom-start: active power-up strip stacked neatly above the Barrel Roll dodge button
+        // Bottom-center aviation glass telemetry bar (ALT / SPD / HDG / WIND / GATES)
+        if (hud.phase == GamePhase.PLAYING && !hud.isPaused && hud.tutorialStep == TutorialStep.NONE) {
+            FlightTelemetryBar(
+                hud = hud,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(bottom = 14.dp),
+            )
+        }
+
+        // Bottom-start: active power-ups + Barrel Roll + Left Virtual Joystick (when enabled)
         if (hud.phase == GamePhase.PLAYING && !hud.isPaused) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.Start,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(start = 20.dp, bottom = 20.dp),
+                    .padding(start = 16.dp, bottom = 14.dp),
             ) {
                 if (hud.shieldSeconds > 0 || hud.rapidFireSeconds > 0 || hud.coinMagnetSeconds > 0) {
                     ActivePowerUpStrip(
@@ -261,35 +301,60 @@ fun GameScreen(
                         coinMagnetSeconds = hud.coinMagnetSeconds,
                     )
                 }
-                CartoonRollButton(
-                    isRolling = hud.isRolling,
-                    readyFraction = hud.rollReadyFraction,
-                    cooldownSeconds = hud.rollCooldownSeconds,
-                    onClick = viewModel::triggerBarrelRoll,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    if (settings.controlMode == com.example.game.model.ControlMode.JOYSTICK) {
+                        VirtualJoystick(
+                            onSteeringDelta = { dx, dy ->
+                                val s = viewModel.steeringSensitivity
+                                viewModel.onDragDelta(dx * s, dy * s)
+                            },
+                        )
+                    }
+                    CartoonRollButton(
+                        isRolling = hud.isRolling,
+                        readyFraction = hud.rollReadyFraction,
+                        cooldownSeconds = hud.rollCooldownSeconds,
+                        onClick = viewModel::triggerBarrelRoll,
+                    )
+                }
             }
         }
 
-        // Chunky circular EMP Special + Boost buttons along bottom-end
+        // Bottom-end: Camera Switch + Altitude Controls + EMP Special + Boost
         if (hud.phase == GamePhase.PLAYING && !hud.isPaused) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Bottom,
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(end = 20.dp, bottom = 20.dp),
+                    .padding(end = 16.dp, bottom = 14.dp),
             ) {
-                CartoonSpecialButton(
-                    chargeFraction = hud.specialChargeFraction,
-                    onClick = viewModel::triggerSpecial,
+                CameraToggleButton(
+                    mode = hud.cameraMode,
+                    onToggle = viewModel::toggleCameraMode,
                 )
-                CartoonBoostButton(
-                    isBoosting = hud.isBoosting,
-                    readyFraction = hud.boostReadyFraction,
-                    cooldownSeconds = hud.boostCooldownSeconds,
-                    onClick = viewModel::triggerBoost,
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    AltitudeRockerControls(
+                        onAltitudeChange = viewModel::setAltitudeInput,
+                    )
+                    CartoonSpecialButton(
+                        chargeFraction = hud.specialChargeFraction,
+                        onClick = viewModel::triggerSpecial,
+                    )
+                    CartoonBoostButton(
+                        isBoosting = hud.isBoosting,
+                        readyFraction = hud.boostReadyFraction,
+                        cooldownSeconds = hud.boostCooldownSeconds,
+                        onClick = viewModel::triggerBoost,
+                    )
+                }
             }
         }
 
